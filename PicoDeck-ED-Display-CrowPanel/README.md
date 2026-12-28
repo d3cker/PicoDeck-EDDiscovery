@@ -6,7 +6,7 @@ It shows the same EDDiscovery data as
 [PicoDeck-ED-Display](../PicoDeck-ED-Display/README.md), laid out for the larger
 screen, and has the 24 buttons of
 [PicoDeck-ED-Keyboard](../PicoDeck-ED-Keyboard/README.md) as a Bluetooth
-keyboard. One panel replaces both Pico devices.
+keyboard. One panel replaces both Pico devices, or two panels share the work.
 
 ![route page](../img/crowpanel-route.png)
 
@@ -69,12 +69,39 @@ block rule wins over an allow rule.
 - A touch anywhere on a telemetry page shows the next one, as on the Pico.
 - Text that does not fit scrolls.
 
+## Screen and keyboard options
+
+**SETUP > SCREEN AND KEYBOARD** has these settings. They are kept without power.
+
+| Setting | Effect |
+|---|---|
+| ORANGE, PURPLE, BLUE, GREEN, PINK | color theme, icons included; white stays white, green and red keep their meaning |
+| UPSIDE DOWN | turns the picture and the touch by 180 degrees, to have the USB cable on the other side |
+| GAME PAGES | shows or hides ROUTE, SHIP, SYSTEM, and INFO |
+| KEYBOARD | shows or hides KEYS; off also turns Bluetooth off. Needs a restart, which the panel offers |
+| BLUETOOTH NAME | name shown in Windows, up to 18 characters |
+
+GAME PAGES or KEYBOARD must stay on.
+
+![purple theme](../img/crowpanel-keys-purple.png)
+
+### Two panels
+
+Flash the same firmware to both and set each one up on its own:
+
+- telemetry panel: **KEYBOARD** off
+- keyboard panel: **GAME PAGES** off. It starts on KEYS. Wi-Fi is needed only for
+  the highlighting; without it the buttons still work.
+
+Both panels react to the game. To hear alarms only once, turn the sounds off on
+one of them in **SETUP > SOUNDS**.
+
 ## Bluetooth keyboard
 
 The PC needs Bluetooth 4.0 (Low Energy) or newer. Pair once: in Windows open
 **Settings > Bluetooth & devices > Add device > Bluetooth** and choose
-**PicoDeck**. Later the panel reconnects by itself, usually within half a minute
-after it was switched on.
+**PicoDeck** (or the name set in SETUP). Later the panel reconnects by itself,
+usually within half a minute after it was switched on.
 
 The **KEYS** page has the same buttons, keys, icons, and highlighting as the Pico
 keyboard, see its
@@ -88,7 +115,8 @@ keyboard is not connected.
 - Wi-Fi and Bluetooth share one radio. Measured with constant telemetry, a key
   arrived after 34 ms (median) and 83 ms at most. Each key is held for 150 ms,
   because shorter presses could be missed.
-- To pair again, remove **PicoDeck** in Windows first.
+- Windows keeps showing the old name after a change of BLUETOOTH NAME. Remove the
+  keyboard in Windows and add it again to see the new one. It also works without.
 
 ## Sounds
 
@@ -179,6 +207,7 @@ and so are `buttons.c`, `edd_buttons.c`, and `icons.c` from PicoDeck-ED-Keyboard
 | `panel_io.c` | GT911 touch, backlight, buzzer, and amplifier over I2C |
 | `sound.c` | sound effects for the buzzer and the speaker |
 | `sound_events.c` | which change of the telemetry makes which sound |
+| `theme.c` | color themes |
 | `gfx.c` | text, rectangles, and icons |
 | `settings.c` | saved settings |
 | `console.c` | test console |

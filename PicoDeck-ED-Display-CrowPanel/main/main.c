@@ -26,6 +26,8 @@
 
 #define TOUCH_POLL_MS 15u
 #define SCROLL_FRAME_MS 30u
+/* Like the Pico keyboard: repairs the button states if a push was missed. */
+#define INDICATOR_REQUEST_MS 10000u
 
 static const char *TAG = "main";
 
@@ -133,18 +135,20 @@ static void ui_task(void *context) {
     display_init();
     panel_io_init();
     sound_init();
-    gfx_begin(display_back_buffer());
-    gfx_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_ORANGE);
+    gfx_begin(display_back_buffer(), g_settings.upside_down);
+    gfx_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_ACCENT);
     display_flip();
     panel_backlight_set(g_settings.brightness);
     /* Visible proof that the LCD works before Wi-Fi can fail. */
     vTaskDelay(pdMS_TO_TICKS(350));
 
     net_wifi_init();
-    bt_keyboard_init();
+    if (g_settings.keyboard) bt_keyboard_init();
     start_client();
     setup_ui_init();
-    if (net_wifi_state() == NET_WIFI_UNCONFIGURED || !g_settings.host[0])
+    if (!g_settings.pages)
+        dashboard_select_page(PAGE_KEYS); /* works without a network */
+    else if (net_wifi_state() == NET_WIFI_UNCONFIGURED || !g_settings.host[0])
         dashboard_select_page(PAGE_SETUP);
 
     bool redraw = true;
@@ -152,6 +156,7 @@ static void ui_task(void *context) {
     bool touching = false;
     uint64_t next_touch_ms = 0;
     uint64_t next_scroll_ms = 0;
+    uint64_t next_indicator_ms = 0;
     bool last_connected = false;
     websocket_state_t last_websocket = WS_OFFLINE;
     bt_keyboard_state_t last_keyboard = BT_KEYBOARD_OFF;
@@ -164,11 +169,19 @@ static void ui_task(void *context) {
             redraw = true;
         }
         bool connected = net_wifi_state() == NET_WIFI_CONNECTED;
-        bt_keyboard_task(connected, now);
+        bt_keyboard_task(connected ||
+                         net_wifi_state() == NET_WIFI_UNCONFIGURED, now);
 
         LOCK_TCPIP_CORE();
         eddjson_client_task(connected && s_host[0]);
         websocket_state_t websocket = eddjson_client_state();
+        /* The client itself repeats only one request, the journal. */
+        if (websocket != WS_OPEN) {
+            next_indicator_ms = now + INDICATOR_REQUEST_MS;
+        } else if (now >= next_indicator_ms) {
+            next_indicator_ms = now + INDICATOR_REQUEST_MS;
+            (void)websocket_client_send_text(EDDJSON_REQUEST_INDICATOR);
+        }
         if (s_live.generation != s_shown.generation) {
             s_shown = s_live;
             memcpy(s_ship_type, s_live_ship_type, sizeof(s_ship_type));
@@ -193,8 +206,12 @@ static void ui_task(void *context) {
 
         if (now >= next_touch_ms) {
             next_touch_ms = now + TOUCH_POLL_MS;
-            int x, y;
+            int x = 0, y = 0;
             bool pressed = panel_touch_read(&x, &y);
+            if (g_settings.upside_down) {
+                x = LCD_WIDTH - 1 - x;
+                y = LCD_HEIGHT - 1 - y;
+            }
             if (pressed && !touching) {
                 sound_play(SOUND_TOUCH);
                 dashboard_touch(x, y);
@@ -207,7 +224,7 @@ static void ui_task(void *context) {
         if (redraw || (scrolling && now >= next_scroll_ms)) {
             redraw = false;
             next_scroll_ms = now + SCROLL_FRAME_MS;
-            gfx_begin(display_back_buffer());
+            gfx_begin(display_back_buffer(), g_settings.upside_down);
             scrolling = dashboard_draw(&s_shown, now);
             display_flip();
         }
@@ -219,6 +236,7 @@ void app_main(void) {
     ESP_LOGI(TAG, "PicoDeck ED Display for CrowPanel Advance 5.0, version %s",
              esp_app_get_description()->version);
     settings_load();
+    theme_select(g_settings.theme);
     console_init();
     edd_buttons_init();
     edd_state_init(&s_live);

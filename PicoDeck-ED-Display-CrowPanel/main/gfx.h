@@ -5,7 +5,9 @@
 
 /* 5x7 bitmap text and rectangles on an 800x480 RGB565 frame buffer. */
 
-void gfx_begin(uint16_t *frame_buffer);
+/* Starts a black frame. With upside_down everything is turned by 180 degrees;
+ * the coordinates stay the same. */
+void gfx_begin(uint16_t *frame_buffer, bool upside_down);
 void gfx_rect(int x, int y, int width, int height, uint16_t color);
 void gfx_outline(int x, int y, int width, int height, int thickness,
                  uint16_t color);

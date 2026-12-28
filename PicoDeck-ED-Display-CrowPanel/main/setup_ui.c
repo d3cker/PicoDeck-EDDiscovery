@@ -4,6 +4,8 @@
 #include <string.h>
 
 #include "board.h"
+#include "bt_keyboard.h"
+#include "esp_system.h"
 #include "gfx.h"
 #include "host_finder.h"
 #include "lwip/inet.h"
@@ -19,6 +21,8 @@ typedef enum {
     DIALOG_PASSWORD,
     DIALOG_HOST,
     DIALOG_SOUNDS,
+    DIALOG_PANEL,
+    DIALOG_BT_NAME,
 } dialog_t;
 
 typedef struct {
@@ -47,6 +51,7 @@ static size_t s_text_capacity;
 static bool s_shift;
 static bool s_symbols;
 static bool s_reveal;
+static const char *s_notice;
 
 /* SETUP page buttons */
 static const area_t BUTTON_NETWORK = {500, 66, 284, 52};
@@ -54,7 +59,8 @@ static const area_t BUTTON_ADDRESS = {500, 176, 284, 52};
 static const area_t BUTTON_FIND = {500, 236, 284, 52};
 static const area_t BUTTON_DIMMER = {500, 298, 60, 46};
 static const area_t BUTTON_BRIGHTER = {724, 298, 60, 46};
-static const area_t BUTTON_SOUNDS = {500, 354, 284, 46};
+static const area_t BUTTON_SOUNDS = {16, 354, 376, 46};
+static const area_t BUTTON_PANEL = {408, 354, 376, 46};
 
 /* Dialog buttons */
 static const area_t BUTTON_BACK = {12, 408, 180, 60};
@@ -62,6 +68,10 @@ static const area_t BUTTON_OTHER = {204, 408, 180, 60};
 static const area_t BUTTON_RESCAN = {396, 408, 180, 60};
 static const area_t BUTTON_MORE = {588, 408, 200, 60};
 static const area_t BUTTON_REVEAL = {660, 62, 128, 54};
+static const area_t SWITCH_FLIP = {12, 146, 382, 74};
+static const area_t SWITCH_PAGES = {406, 146, 382, 74};
+static const area_t SWITCH_KEYBOARD = {12, 230, 382, 74};
+static const area_t BUTTON_BT_NAME = {406, 230, 382, 74};
 static const area_t BUTTON_BUZZER = {204, 408, 286, 60};
 static const area_t BUTTON_SPEAKER = {502, 408, 286, 60};
 
@@ -71,7 +81,7 @@ static bool inside(const area_t *area, int x, int y) {
 }
 
 static void button(const area_t *area, const char *label, uint16_t color) {
-    gfx_rect(area->x, area->y, area->width, area->height, COLOR_DARK_GRAY);
+    gfx_rect(area->x, area->y, area->width, area->height, COLOR_PANEL);
     gfx_outline(area->x, area->y, area->width, area->height, 2, color);
     gfx_text_centered(area->x, area->y + (area->height - 21) / 2, area->width,
                       label, 3, color);
@@ -80,14 +90,14 @@ static void button(const area_t *area, const char *label, uint16_t color) {
 /* ---- SETUP page --------------------------------------------------------- */
 
 static void field(int y, const char *label, const char *value, bool exact) {
-    gfx_text(16, y, label, 2, COLOR_MID_GRAY);
+    gfx_text(16, y, label, 2, COLOR_MUTED);
     gfx_text_clipped(16, y + 20, value[0] ? value : "-", 3, COLOR_WHITE, 16,
                      470, exact);
 }
 
 void setup_ui_draw_page(void) {
     const char *status;
-    uint16_t color = COLOR_ORANGE;
+    uint16_t color = COLOR_ACCENT;
     net_wifi_state_t wifi = net_wifi_state();
 
     field(66, "WI-FI NETWORK", g_settings.ssid, true);
@@ -101,14 +111,14 @@ void setup_ui_draw_page(void) {
         if (net_wifi_error()[0]) color = COLOR_RED;
     }
     gfx_text(16, 116, status, 2, color);
-    button(&BUTTON_NETWORK, "WI-FI NETWORK", COLOR_ORANGE);
+    button(&BUTTON_NETWORK, "WI-FI NETWORK", COLOR_ACCENT);
 
     char host[32] = "";
     if (g_settings.host[0])
         snprintf(host, sizeof(host), "%s:%u", g_settings.host,
                  (unsigned)EDDISCOVERY_PORT);
     field(176, "EDDISCOVERY PC", host, true);
-    color = COLOR_ORANGE;
+    color = COLOR_ACCENT;
     if (host_finder_state() == HOST_FINDER_RUNNING) {
         status = "SEARCHING THE NETWORK";
     } else if (s_websocket == WS_OPEN) {
@@ -125,27 +135,24 @@ void setup_ui_draw_page(void) {
         status = "CONNECTING";
     }
     gfx_text(16, 226, status, 2, color);
-    button(&BUTTON_ADDRESS, "PC ADDRESS", COLOR_ORANGE);
+    button(&BUTTON_ADDRESS, "PC ADDRESS", COLOR_ACCENT);
     button(&BUTTON_FIND, "FIND PC",
-           wifi == NET_WIFI_CONNECTED ? COLOR_ORANGE : COLOR_MID_GRAY);
+           wifi == NET_WIFI_CONNECTED ? COLOR_ACCENT : COLOR_MUTED);
 
     field(262, "PANEL ADDRESS", net_wifi_ip(), true);
 
-    gfx_text(16, 318, "BRIGHTNESS", 2, COLOR_MID_GRAY);
-    button(&BUTTON_DIMMER, "-", COLOR_ORANGE);
-    button(&BUTTON_BRIGHTER, "+", COLOR_ORANGE);
+    gfx_text(16, 318, "BRIGHTNESS", 2, COLOR_MUTED);
+    button(&BUTTON_DIMMER, "-", COLOR_ACCENT);
+    button(&BUTTON_BRIGHTER, "+", COLOR_ACCENT);
     for (int i = 0; i < BRIGHTNESS_LEVELS; ++i)
         gfx_rect(572 + i * 29, 307, 24, 28,
-                 i < g_settings.brightness ? COLOR_ORANGE : COLOR_DARK_GRAY);
+                 i < g_settings.brightness ? COLOR_ACCENT : COLOR_PANEL);
 
-    gfx_text(16, 362, "SOUNDS", 2, COLOR_MID_GRAY);
-    gfx_text(16, 380, !g_settings.sound_on ? "OFF" : g_settings.sound_speaker
-             ? "ON, SPEAKER" : "ON, BUZZER", 2,
-             g_settings.sound_on ? COLOR_GREEN : COLOR_ORANGE);
-    button(&BUTTON_SOUNDS, "SOUNDS", COLOR_ORANGE);
+    button(&BUTTON_SOUNDS, "SOUNDS", COLOR_ACCENT);
+    button(&BUTTON_PANEL, "SCREEN AND KEYBOARD", COLOR_ACCENT);
 
     gfx_text(16, 407, "ENABLE THE EDDISCOVERY WEB SERVER AND ALLOW TCP 6502 IN "
-             "WINDOWS", 2, COLOR_MID_GRAY);
+             "WINDOWS", 2, COLOR_MUTED);
 }
 
 static void set_brightness(int level) {
@@ -182,6 +189,9 @@ void setup_ui_touch_page(int x, int y) {
         set_brightness(g_settings.brightness + 1);
     } else if (inside(&BUTTON_SOUNDS, x, y)) {
         s_dialog = DIALOG_SOUNDS;
+    } else if (inside(&BUTTON_PANEL, x, y)) {
+        s_dialog = DIALOG_PANEL;
+        s_notice = NULL;
     }
 }
 
@@ -190,9 +200,9 @@ void setup_ui_touch_page(int x, int y) {
 bool setup_ui_dialog_open(void) { return s_dialog != DIALOG_NONE; }
 
 static void dialog_title(const char *title) {
-    gfx_rect(0, 0, LCD_WIDTH, 48, COLOR_DARK_GRAY);
-    gfx_text(16, 14, title, 3, COLOR_ORANGE);
-    gfx_rect(0, 48, LCD_WIDTH, 3, COLOR_ORANGE);
+    gfx_rect(0, 0, LCD_WIDTH, 48, COLOR_PANEL);
+    gfx_text(16, 14, title, 3, COLOR_ACCENT);
+    gfx_rect(0, 48, LCD_WIDTH, 3, COLOR_ACCENT);
 }
 
 /* The first switch is for all sounds, the others are sound groups. */
@@ -217,6 +227,20 @@ static area_t sound_switch_area(int index) {
     return (area_t){12 + (index % 2) * 394, 64 + (index / 2) * 84, 382, 74};
 }
 
+static void draw_switch(const area_t *area, const char *name, bool on,
+                        bool effective) {
+    gfx_rect(area->x, area->y, area->width, area->height, COLOR_PANEL);
+    gfx_text(area->x + 20, area->y + 26, name, 3,
+             effective ? COLOR_WHITE : COLOR_MUTED);
+    int x = area->x + area->width - 90;
+    if (effective)
+        gfx_rect(x, area->y + 15, 74, 44, COLOR_GREEN);
+    else
+        gfx_outline(x, area->y + 15, 74, 44, 2, COLOR_MUTED);
+    gfx_text_centered(x, area->y + 27, 74, on ? "ON" : "OFF", 3,
+                      effective ? COLOR_BLACK : COLOR_MUTED);
+}
+
 static void draw_sounds(void) {
     dialog_title("SOUNDS");
     for (int i = 0; i < SOUND_SWITCH_COUNT; ++i) {
@@ -224,24 +248,14 @@ static void draw_sounds(void) {
         int group = SOUND_SWITCHES[i].group;
         bool on = group < 0 ? g_settings.sound_on
                             : (g_settings.sound_groups >> group) & 1u;
-        bool effective = on && g_settings.sound_on;
-        const char *state = on ? "ON" : "OFF";
-        gfx_rect(area.x, area.y, area.width, area.height, COLOR_DARK_GRAY);
-        gfx_text(area.x + 20, area.y + 26, SOUND_SWITCHES[i].name, 3,
-                 effective ? COLOR_WHITE : COLOR_MID_GRAY);
-        int x = area.x + area.width - 90;
-        if (effective)
-            gfx_rect(x, area.y + 15, 74, 44, COLOR_GREEN);
-        else
-            gfx_outline(x, area.y + 15, 74, 44, 2, COLOR_MID_GRAY);
-        gfx_text_centered(x, area.y + 27, 74, state, 3,
-                          effective ? COLOR_BLACK : COLOR_MID_GRAY);
+        draw_switch(&area, SOUND_SWITCHES[i].name, on,
+                    on && g_settings.sound_on);
     }
     button(&BUTTON_BACK, "DONE", COLOR_WHITE);
     button(&BUTTON_BUZZER, "BUZZER",
-           g_settings.sound_speaker ? COLOR_MID_GRAY : COLOR_GREEN);
+           g_settings.sound_speaker ? COLOR_MUTED : COLOR_GREEN);
     button(&BUTTON_SPEAKER, "SPEAKER",
-           g_settings.sound_speaker ? COLOR_GREEN : COLOR_MID_GRAY);
+           g_settings.sound_speaker ? COLOR_GREEN : COLOR_MUTED);
 }
 
 /* Plays a sample of whatever was turned on. */
@@ -269,6 +283,80 @@ static void touch_sounds(int x, int y) {
     }
 }
 
+static area_t theme_area(int index) {
+    return (area_t){12 + index * 156, 62, 150, 74};
+}
+
+static bool restart_needed(void) {
+    return g_settings.keyboard != bt_keyboard_started();
+}
+
+static void draw_panel(void) {
+    dialog_title("SCREEN AND KEYBOARD");
+    for (int i = 0; i < THEME_COUNT; ++i) {
+        area_t area = theme_area(i);
+        gfx_rect(area.x, area.y, area.width, area.height, g_themes[i].accent);
+        gfx_text_centered(area.x, area.y + 26, area.width, g_themes[i].name, 3,
+                          COLOR_BLACK);
+        if (i == g_settings.theme)
+            gfx_outline(area.x, area.y, area.width, area.height, 5,
+                        COLOR_WHITE);
+    }
+    draw_switch(&SWITCH_FLIP, "UPSIDE DOWN", g_settings.upside_down,
+                g_settings.upside_down);
+    draw_switch(&SWITCH_PAGES, "GAME PAGES", g_settings.pages,
+                g_settings.pages);
+    draw_switch(&SWITCH_KEYBOARD, "KEYBOARD", g_settings.keyboard,
+                g_settings.keyboard);
+
+    const area_t *area = &BUTTON_BT_NAME;
+    uint16_t color = g_settings.keyboard ? COLOR_ACCENT : COLOR_MUTED;
+    gfx_rect(area->x, area->y, area->width, area->height, COLOR_PANEL);
+    gfx_outline(area->x, area->y, area->width, area->height, 2, color);
+    gfx_text(area->x + 20, area->y + 12, "BLUETOOTH NAME", 2, COLOR_MUTED);
+    gfx_text_exact(area->x + 20, area->y + 38, g_settings.bt_name, 3,
+                   g_settings.keyboard ? COLOR_WHITE : COLOR_MUTED);
+
+    gfx_text(16, 322, "GAME PAGES: ROUTE, SHIP, SYSTEM, INFO", 2, COLOR_MUTED);
+    gfx_text(16, 346, "KEYBOARD OFF ALSO TURNS BLUETOOTH OFF", 2, COLOR_MUTED);
+    if (s_notice) gfx_text(16, 374, s_notice, 2, COLOR_ACCENT);
+    button(&BUTTON_BACK, restart_needed() ? "RESTART" : "DONE", COLOR_WHITE);
+}
+
+static void touch_panel(int x, int y) {
+    s_notice = NULL;
+    for (int i = 0; i < THEME_COUNT; ++i) {
+        area_t area = theme_area(i);
+        if (!inside(&area, x, y)) continue;
+        g_settings.theme = (uint8_t)i;
+        theme_select(g_settings.theme);
+        settings_save();
+        return;
+    }
+    if (inside(&BUTTON_BACK, x, y)) {
+        /* Bluetooth can only be added or removed at start-up. */
+        if (restart_needed()) esp_restart();
+        s_dialog = DIALOG_NONE;
+    } else if (inside(&SWITCH_FLIP, x, y)) {
+        g_settings.upside_down = !g_settings.upside_down;
+        settings_save();
+    } else if (inside(&SWITCH_PAGES, x, y) ||
+               inside(&SWITCH_KEYBOARD, x, y)) {
+        bool pages = inside(&SWITCH_PAGES, x, y);
+        bool *changed = pages ? &g_settings.pages : &g_settings.keyboard;
+        bool other = pages ? g_settings.keyboard : g_settings.pages;
+        if (*changed && !other) {
+            s_notice = "GAME PAGES OR KEYBOARD MUST STAY ON";
+            return;
+        }
+        *changed = !*changed;
+        settings_save();
+    } else if (inside(&BUTTON_BT_NAME, x, y) && g_settings.keyboard) {
+        open_text(DIALOG_BT_NAME, g_settings.bt_name,
+                  sizeof(g_settings.bt_name));
+    }
+}
+
 static void draw_networks(void) {
     const net_wifi_network_t *networks;
     size_t count = net_wifi_scan_results(&networks);
@@ -284,25 +372,25 @@ static void draw_networks(void) {
             if (index >= count) break;
             const net_wifi_network_t *network = &networks[index];
             int y = ROW_TOP + (int)row * ROW_HEIGHT;
-            gfx_rect(12, y, 776, ROW_HEIGHT - 6, COLOR_DARK_GRAY);
+            gfx_rect(12, y, 776, ROW_HEIGHT - 6, COLOR_PANEL);
             gfx_text_clipped(28, y + 19, network->ssid, 3, COLOR_WHITE, 28,
                              580, true);
             if (!network->secured)
-                gfx_text(630, y + 23, "OPEN", 2, COLOR_CYAN);
+                gfx_text(630, y + 23, "OPEN", 2, COLOR_DETAIL);
             int bars = network->rssi >= -55 ? 4 : network->rssi >= -67 ? 3
                        : network->rssi >= -78 ? 2 : 1;
             for (int bar = 0; bar < 4; ++bar) {
                 int height = 8 + bar * 8;
                 gfx_rect(710 + bar * 16, y + 46 - height, 11, height,
-                         bar < bars ? COLOR_ORANGE : COLOR_MID_GRAY);
+                         bar < bars ? COLOR_ACCENT : COLOR_MUTED);
             }
         }
     }
     button(&BUTTON_BACK, "CANCEL", COLOR_WHITE);
-    button(&BUTTON_OTHER, "OTHER", COLOR_ORANGE);
-    button(&BUTTON_RESCAN, "RESCAN", COLOR_ORANGE);
+    button(&BUTTON_OTHER, "OTHER", COLOR_ACCENT);
+    button(&BUTTON_RESCAN, "RESCAN", COLOR_ACCENT);
     button(&BUTTON_MORE, "MORE",
-           count > ROWS_PER_PAGE ? COLOR_ORANGE : COLOR_MID_GRAY);
+           count > ROWS_PER_PAGE ? COLOR_ACCENT : COLOR_MUTED);
 }
 
 static void connect_to(const char *ssid, const char *password) {
@@ -405,6 +493,7 @@ static bool text_acceptable(void) {
     struct in_addr address;
     switch (s_dialog) {
     case DIALOG_SSID: return length >= 1;
+    case DIALOG_BT_NAME: return s_text[strspn(s_text, " ")] != 0;
     /* WPA passphrases have 8 to 63 characters, a raw key has 64. Empty is
      * accepted for a manually entered open network. */
     case DIALOG_PASSWORD: return length >= 8 || length == 0;
@@ -422,6 +511,8 @@ static void draw_text_entry(void) {
     char title[64];
     if (s_dialog == DIALOG_SSID)
         strcpy(title, "NETWORK NAME");
+    else if (s_dialog == DIALOG_BT_NAME)
+        strcpy(title, "BLUETOOTH NAME");
     else if (s_dialog == DIALOG_HOST)
         strcpy(title, "EDDISCOVERY PC ADDRESS");
     else
@@ -442,18 +533,18 @@ static void draw_text_entry(void) {
     shown[length + 1] = 0;
     /* Keep the end of long text visible. */
     int overflow = gfx_text_width(shown, 3) - (field_width - 28);
-    gfx_outline(12, 62, field_width, 54, 2, COLOR_ORANGE);
+    gfx_outline(12, 62, field_width, 54, 2, COLOR_ACCENT);
     gfx_text_clipped(26 - (overflow > 0 ? overflow : 0), 79, shown, 3,
                      COLOR_WHITE, 26, field_width - 28, true);
     if (s_dialog == DIALOG_PASSWORD)
-        button(&BUTTON_REVEAL, s_reveal ? "HIDE" : "SHOW", COLOR_ORANGE);
+        button(&BUTTON_REVEAL, s_reveal ? "HIDE" : "SHOW", COLOR_ACCENT);
 
     keyboard_key_t keys[64];
     size_t count = current_keys(keys);
     for (size_t i = 0; i < count; ++i) {
         const area_t *area = &keys[i].area;
         const char *label = NULL;
-        uint16_t color = COLOR_ORANGE;
+        uint16_t color = COLOR_ACCENT;
         switch (keys[i].code) {
         case KEY_SHIFT: label = s_symbols ? "MORE" : "SHIFT"; break;
         case KEY_DELETE: label = "DEL"; break;
@@ -462,7 +553,7 @@ static void draw_text_entry(void) {
         case ' ': label = "SPACE"; break;
         case KEY_ACCEPT:
             label = "OK";
-            color = text_acceptable() ? COLOR_GREEN : COLOR_MID_GRAY;
+            color = text_acceptable() ? COLOR_GREEN : COLOR_MUTED;
             break;
         default: break;
         }
@@ -470,11 +561,11 @@ static void draw_text_entry(void) {
             button(area, label, color);
             if (keys[i].code == KEY_SHIFT && s_shift)
                 gfx_rect(area->x + 20, area->y + area->height - 12,
-                         area->width - 40, 4, COLOR_ORANGE);
+                         area->width - 40, 4, COLOR_ACCENT);
         } else {
             const char character[2] = {keys[i].code, 0};
             gfx_rect(area->x, area->y, area->width, area->height,
-                     COLOR_DARK_GRAY);
+                     COLOR_PANEL);
             gfx_text_exact(area->x + (area->width - 20) / 2,
                            area->y + (area->height - 28) / 2, character, 4,
                            COLOR_WHITE);
@@ -496,6 +587,13 @@ static void accept_text(void) {
         host_finder_reset();
         s_host_changed = true;
         s_dialog = DIALOG_NONE;
+    } else if (s_dialog == DIALOG_BT_NAME) {
+        s_dialog = DIALOG_PANEL;
+        if (strcmp(g_settings.bt_name, s_text) == 0) return;
+        strlcpy(g_settings.bt_name, s_text, sizeof(g_settings.bt_name));
+        settings_save();
+        bt_keyboard_name_changed();
+        s_notice = "PAIR AGAIN IN WINDOWS TO SEE THE NEW NAME THERE";
     }
 }
 
@@ -517,6 +615,7 @@ static void touch_text_entry(int x, int y) {
         case KEY_CANCEL:
             memset(s_text, 0, sizeof(s_text));
             if (s_dialog == DIALOG_HOST) s_dialog = DIALOG_NONE;
+            else if (s_dialog == DIALOG_BT_NAME) s_dialog = DIALOG_PANEL;
             else open_networks();
             break;
         default:
@@ -534,12 +633,14 @@ static void touch_text_entry(int x, int y) {
 void setup_ui_draw_dialog(void) {
     if (s_dialog == DIALOG_NETWORKS) draw_networks();
     else if (s_dialog == DIALOG_SOUNDS) draw_sounds();
+    else if (s_dialog == DIALOG_PANEL) draw_panel();
     else draw_text_entry();
 }
 
 void setup_ui_touch_dialog(int x, int y) {
     if (s_dialog == DIALOG_NETWORKS) touch_networks(x, y);
     else if (s_dialog == DIALOG_SOUNDS) touch_sounds(x, y);
+    else if (s_dialog == DIALOG_PANEL) touch_panel(x, y);
     else touch_text_entry(x, y);
 }
 

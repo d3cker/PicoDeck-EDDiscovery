@@ -1,5 +1,7 @@
 #include "keys_page.h"
 
+#include <stdio.h>
+
 #include "board.h"
 #include "bt_keyboard.h"
 #include "buttons.h"
@@ -7,6 +9,7 @@
 #include "esp_timer.h"
 #include "gfx.h"
 #include "icons.h"
+#include "settings.h"
 
 #define COLUMNS 6
 #define TILE_WIDTH (LCD_WIDTH / COLUMNS)
@@ -25,9 +28,9 @@ static void draw_tile(int index, bool active, bool usable) {
     int y = (index / COLUMNS) * TILE_HEIGHT + 2;
     int width = TILE_WIDTH - 4;
     int height = TILE_HEIGHT - 4;
-    uint16_t color = !usable ? COLOR_MID_GRAY
-                   : active ? COLOR_WHITE : COLOR_ORANGE;
-    uint16_t background = active ? COLOR_DARK_GRAY : COLOR_BLACK;
+    uint16_t color = !usable ? COLOR_MUTED
+                   : active ? COLOR_WHITE : COLOR_ACCENT;
+    uint16_t background = active ? COLOR_PANEL : COLOR_BLACK;
 
     if (active) gfx_rect(x, y, width, height, background);
     gfx_outline(x, y, width, height, active ? 3 : 1, color);
@@ -47,9 +50,10 @@ static void draw_tile(int index, bool active, bool usable) {
 
 static void draw_notice(const char *title, const char *hint) {
     gfx_rect(90, 164, 620, 100, COLOR_BLACK);
-    gfx_outline(90, 164, 620, 100, 3, COLOR_ORANGE);
-    gfx_text_centered(90, 184, 620, title, 3, COLOR_ORANGE);
-    gfx_text_centered(90, 226, 620, hint, 2, COLOR_WHITE);
+    gfx_outline(90, 164, 620, 100, 3, COLOR_ACCENT);
+    gfx_text_centered(90, 184, 620, title, 3, COLOR_ACCENT);
+    gfx_text_exact(90 + (620 - gfx_text_width(hint, 2)) / 2, 226, hint, 2,
+                   COLOR_WHITE);
 }
 
 bool keys_page_draw(bool telemetry, uint64_t now_ms) {
@@ -61,10 +65,12 @@ bool keys_page_draw(bool telemetry, uint64_t now_ms) {
                   state == BT_KEYBOARD_READY);
     if (state == BT_KEYBOARD_OFF)
         draw_notice("BLUETOOTH IS STARTING", "WAITING FOR WI-FI FIRST");
-    else if (state == BT_KEYBOARD_WAITING)
-        draw_notice("KEYBOARD NOT CONNECTED",
-                    "FIRST TIME: ADD \"PICODECK\" IN WINDOWS BLUETOOTH");
-    else if (state == BT_KEYBOARD_CONNECTED)
+    else if (state == BT_KEYBOARD_WAITING) {
+        char hint[64];
+        snprintf(hint, sizeof(hint), "ADD \"%s\" IN WINDOWS BLUETOOTH",
+                 g_settings.bt_name);
+        draw_notice("KEYBOARD NOT CONNECTED", hint);
+    } else if (state == BT_KEYBOARD_CONNECTED)
         draw_notice("CONNECTING", "ONE MOMENT");
     return s_pressed >= 0;
 }

@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "theme.h"
 
 static const char *TAG = "settings";
 static const char *NAMESPACE = "picodeck";
@@ -28,6 +29,8 @@ void settings_load(void) {
 
     memset(&g_settings, 0, sizeof(g_settings));
     g_settings.brightness = BRIGHTNESS_LEVELS;
+    g_settings.pages = g_settings.keyboard = true;
+    strcpy(g_settings.bt_name, "PicoDeck");
     g_settings.sound_on = true;
     g_settings.sound_groups = ((1u << SOUND_GROUP_COUNT) - 1u) &
                               ~(1u << SOUND_GROUP_SHIELDS);
@@ -48,6 +51,18 @@ void settings_load(void) {
         g_settings.sound_speaker = value != 0;
     if (nvs_get_u8(nvs, "sound_groups", &value) == ESP_OK)
         g_settings.sound_groups = value;
+    if (nvs_get_u8(nvs, "upside_down", &value) == ESP_OK)
+        g_settings.upside_down = value != 0;
+    if (nvs_get_u8(nvs, "pages", &value) == ESP_OK)
+        g_settings.pages = value != 0;
+    if (nvs_get_u8(nvs, "keyboard", &value) == ESP_OK)
+        g_settings.keyboard = value != 0;
+    if (!g_settings.pages && !g_settings.keyboard) g_settings.pages = true;
+    if (nvs_get_u8(nvs, "theme", &value) == ESP_OK && value < THEME_COUNT)
+        g_settings.theme = value;
+    char name[BT_NAME_CAPACITY];
+    load_string(nvs, "bt_name", name, sizeof(name));
+    if (name[0]) strcpy(g_settings.bt_name, name);
     nvs_close(nvs);
 }
 
@@ -67,6 +82,16 @@ void settings_save(void) {
             error = nvs_set_u8(nvs, "sound_speaker", g_settings.sound_speaker);
         if (error == ESP_OK)
             error = nvs_set_u8(nvs, "sound_groups", g_settings.sound_groups);
+        if (error == ESP_OK)
+            error = nvs_set_u8(nvs, "upside_down", g_settings.upside_down);
+        if (error == ESP_OK)
+            error = nvs_set_u8(nvs, "pages", g_settings.pages);
+        if (error == ESP_OK)
+            error = nvs_set_u8(nvs, "keyboard", g_settings.keyboard);
+        if (error == ESP_OK)
+            error = nvs_set_u8(nvs, "theme", g_settings.theme);
+        if (error == ESP_OK)
+            error = nvs_set_str(nvs, "bt_name", g_settings.bt_name);
         if (error == ESP_OK) error = nvs_commit(nvs);
         nvs_close(nvs);
     }

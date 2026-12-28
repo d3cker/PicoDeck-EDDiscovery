@@ -70,8 +70,10 @@ void net_wifi_init(void) {
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
-    /* Bluetooth uses the same radio, so Wi-Fi must sleep in between. */
-    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));
+    /* The panel is mains powered; prefer latency over power saving. Bluetooth
+     * uses the same radio, though, and then Wi-Fi must sleep in between. */
+    ESP_ERROR_CHECK(esp_wifi_set_ps(g_settings.keyboard ? WIFI_PS_MIN_MODEM
+                                                        : WIFI_PS_NONE));
     net_wifi_apply_settings();
 }
 

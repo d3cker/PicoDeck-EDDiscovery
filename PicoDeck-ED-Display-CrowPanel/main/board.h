@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "theme.h"
+
 /*
  * Elecrow CrowPanel Advance 5.0 (DIS02050A), ESP32-S3-WROOM-1-N16R8.
  * The LCD, touch and I2C pins are the same on hardware V1.0 to V1.5.
@@ -38,12 +40,13 @@
                 (((uint16_t)(g) & 0xFCu) << 3) | \
                 (((uint16_t)(b) & 0xF8u) >> 3)))
 
-/* Same palette as PicoDeck-ED-Display. */
+/* Fixed colors, the same in every theme. */
 #define COLOR_BLACK RGB565(0, 0, 0)
-#define COLOR_ORANGE RGB565(255, 127, 0)
 #define COLOR_WHITE RGB565(240, 240, 240)
 #define COLOR_GREEN RGB565(42, 210, 96)
 #define COLOR_RED RGB565(235, 48, 48)
-#define COLOR_CYAN RGB565(40, 190, 220)
-#define COLOR_DARK_GRAY RGB565(28, 30, 34)
-#define COLOR_MID_GRAY RGB565(120, 124, 132)
+/* Colors of the selected theme. */
+#define COLOR_ACCENT (g_theme->accent)
+#define COLOR_DETAIL (g_theme->detail)
+#define COLOR_PANEL (g_theme->panel)
+#define COLOR_MUTED (g_theme->muted)

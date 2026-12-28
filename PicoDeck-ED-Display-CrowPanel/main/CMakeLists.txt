@@ -18,6 +18,7 @@ idf_component_register(
         setup_ui.c
         sound.c
         sound_events.c
+        theme.c
         # Shared with the RP2040 firmware, compiled unmodified.
         "${repo}/common/eddjson_client.c"
         "${repo}/common/websocket_client.c"

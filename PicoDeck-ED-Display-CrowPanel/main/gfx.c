@@ -6,6 +6,7 @@
 #include "font5x7.h"
 
 static uint16_t *s_frame;
+static bool s_upside_down;
 
 /* font5x7.c covers digits, upper case and a few symbols. These tables add the
  * rest of printable ASCII, needed for network names and passwords. */
@@ -63,8 +64,9 @@ static const uint8_t *glyph(char character, bool exact) {
     return font5x7_glyph('?');
 }
 
-void gfx_begin(uint16_t *frame_buffer) {
+void gfx_begin(uint16_t *frame_buffer, bool upside_down) {
     s_frame = frame_buffer;
+    s_upside_down = upside_down;
     memset(s_frame, 0, LCD_WIDTH * LCD_HEIGHT * sizeof(uint16_t));
 }
 
@@ -73,6 +75,13 @@ void gfx_rect(int x, int y, int width, int height, uint16_t color) {
     int top = y < 0 ? 0 : y;
     int right = x + width > LCD_WIDTH ? LCD_WIDTH : x + width;
     int bottom = y + height > LCD_HEIGHT ? LCD_HEIGHT : y + height;
+    if (s_upside_down) {
+        int old_left = left, old_top = top;
+        left = LCD_WIDTH - right;
+        right = LCD_WIDTH - old_left;
+        top = LCD_HEIGHT - bottom;
+        bottom = LCD_HEIGHT - old_top;
+    }
     for (int py = top; py < bottom; ++py) {
         uint16_t *row = s_frame + py * LCD_WIDTH;
         for (int px = left; px < right; ++px) row[px] = color;
@@ -162,7 +171,9 @@ void gfx_icon(int x, int y, int width, int height, const uint8_t *mask,
                 coverage(mask, mask_width, mask_height, mx + 1, my + 1) *
                     fx * fy);
             if (!amount) continue;
-            s_frame[py * LCD_WIDTH + px] = (uint16_t)(
+            int pixel = py * LCD_WIDTH + px;
+            if (s_upside_down) pixel = LCD_WIDTH * LCD_HEIGHT - 1 - pixel;
+            s_frame[pixel] = (uint16_t)(
                 mix(background >> 11, color >> 11, amount) << 11 |
                 mix((background >> 5) & 63u, (color >> 5) & 63u, amount) << 5 |
                 mix(background & 31u, color & 31u, amount));

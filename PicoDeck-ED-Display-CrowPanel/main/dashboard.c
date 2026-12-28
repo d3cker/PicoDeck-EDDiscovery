@@ -4,12 +4,13 @@
 #include <string.h>
 
 #include "board.h"
+#include "bt_keyboard.h"
 #include "gfx.h"
 #include "keys_page.h"
+#include "settings.h"
 #include "setup_ui.h"
 
 #define TAB_TOP 428
-#define TAB_WIDTH (LCD_WIDTH / PAGE_COUNT)
 #define SCROLL_HOLD_MS 900u
 #define SCROLL_PIXEL_MS 16u
 
@@ -52,13 +53,13 @@ static void value_area(int x, int y, int width, const char *value, int scale,
 
 static void label_value(int x, int y, int width, const char *label,
                         const char *value, uint16_t color) {
-    gfx_text(x, y, label, 3, COLOR_MID_GRAY);
+    gfx_text(x, y, label, 3, COLOR_MUTED);
     value_area(x, y + 28, width, value, 4, color, false);
 }
 
 static void header(void) {
     const char *status = "RECONNECT";
-    uint16_t color = COLOR_ORANGE;
+    uint16_t color = COLOR_ACCENT;
     if (!s_wifi) {
         status = "WI-FI OFF";
         color = COLOR_RED;
@@ -66,27 +67,42 @@ static void header(void) {
         status = "ONLINE";
         color = COLOR_GREEN;
     }
-    gfx_rect(0, 0, LCD_WIDTH, 50, COLOR_DARK_GRAY);
-    gfx_text(16, 15, "ED DISCOVERY", 3, COLOR_ORANGE);
+    gfx_rect(0, 0, LCD_WIDTH, 50, COLOR_PANEL);
+    gfx_text(16, 15, "ED DISCOVERY", 3, COLOR_ACCENT);
     gfx_text_centered(0, 15, LCD_WIDTH, s_page_names[s_page], 3, COLOR_WHITE);
     gfx_text(LCD_WIDTH - 16 - gfx_text_width(status, 3), 15, status, 3, color);
-    gfx_rect(0, 50, LCD_WIDTH, 3, COLOR_ORANGE);
+    gfx_rect(0, 50, LCD_WIDTH, 3, COLOR_ACCENT);
+}
+
+static bool page_visible(page_t page) {
+    if (page == PAGE_KEYS) return g_settings.keyboard && bt_keyboard_started();
+    return page == PAGE_SETUP || g_settings.pages;
+}
+
+static int visible_pages(page_t pages[PAGE_COUNT]) {
+    int count = 0;
+    for (int i = 0; i < PAGE_COUNT; ++i)
+        if (page_visible((page_t)i)) pages[count++] = (page_t)i;
+    return count;
 }
 
 static void tabs(void) {
-    for (int i = 0; i < PAGE_COUNT; ++i) {
-        bool active = i == (int)s_page;
-        int x = i * TAB_WIDTH;
-        gfx_rect(x + 2, TAB_TOP, TAB_WIDTH - 4, LCD_HEIGHT - TAB_TOP,
-                 active ? COLOR_ORANGE : COLOR_DARK_GRAY);
-        gfx_text_centered(x, TAB_TOP + 16, TAB_WIDTH, s_page_names[i], 3,
-                          active ? COLOR_BLACK : COLOR_ORANGE);
+    page_t pages[PAGE_COUNT];
+    int count = visible_pages(pages);
+    int width = LCD_WIDTH / count;
+    for (int i = 0; i < count; ++i) {
+        bool active = pages[i] == s_page;
+        int x = i * width;
+        gfx_rect(x + 2, TAB_TOP, width - 4, LCD_HEIGHT - TAB_TOP,
+                 active ? COLOR_ACCENT : COLOR_PANEL);
+        gfx_text_centered(x, TAB_TOP + 16, width, s_page_names[pages[i]], 3,
+                          active ? COLOR_BLACK : COLOR_ACCENT);
     }
 }
 
 static void pill(int x, int y, int width, const char *name, bool active,
                  bool warning) {
-    uint16_t color = COLOR_MID_GRAY;
+    uint16_t color = COLOR_MUTED;
     if (active) {
         color = warning ? COLOR_RED : COLOR_GREEN;
         gfx_rect(x, y, width, 40, color);
@@ -97,15 +113,15 @@ static void pill(int x, int y, int width, const char *name, bool active,
 }
 
 static void draw_route(void) {
-    gfx_text(16, 66, "DESTINATION", 3, COLOR_MID_GRAY);
+    gfx_text(16, 66, "DESTINATION", 3, COLOR_MUTED);
     value_area(16, 94, 768, s_data->route_target, 5, COLOR_WHITE, false);
     char jumps[16] = "-";
     if (s_data->remaining_jumps >= 0)
         snprintf(jumps, sizeof(jumps), "%d", s_data->remaining_jumps);
-    gfx_text_centered(0, 146, LCD_WIDTH, jumps, 16, COLOR_ORANGE);
-    gfx_text_centered(0, 268, LCD_WIDTH, "JUMPS REMAINING", 3, COLOR_MID_GRAY);
-    label_value(16, 304, 372, "CURRENT", s_data->system, COLOR_CYAN);
-    label_value(412, 304, 372, "NEXT", s_data->next_system, COLOR_CYAN);
+    gfx_text_centered(0, 146, LCD_WIDTH, jumps, 16, COLOR_ACCENT);
+    gfx_text_centered(0, 268, LCD_WIDTH, "JUMPS REMAINING", 3, COLOR_MUTED);
+    label_value(16, 304, 372, "CURRENT", s_data->system, COLOR_DETAIL);
+    label_value(412, 304, 372, "NEXT", s_data->next_system, COLOR_DETAIL);
     pill(8, 378, 190, "SHIELDS", s_data->shields_up, false);
     pill(206, 378, 190, "MASS LOCK", s_data->mass_locked, true);
     pill(404, 378, 190, "LOW FUEL", s_data->low_fuel, true);
@@ -114,35 +130,35 @@ static void draw_route(void) {
 
 static void draw_ship(void) {
     value_area(16, 70, 768, s_data->ship, 5, COLOR_WHITE, true);
-    label_value(32, 128, 200, "FUEL", s_data->fuel, COLOR_ORANGE);
+    label_value(32, 128, 200, "FUEL", s_data->fuel, COLOR_ACCENT);
     label_value(256, 128, 270, "TANK", s_data->tank_size, COLOR_WHITE);
-    label_value(548, 128, 230, "RANGE", s_data->jump_range, COLOR_CYAN);
+    label_value(548, 128, 230, "RANGE", s_data->jump_range, COLOR_DETAIL);
     label_value(32, 212, 200, "CARGO", s_data->cargo, COLOR_WHITE);
     label_value(256, 212, 270, "MODE", s_data->mode, COLOR_WHITE);
     label_value(548, 212, 230, "LEGAL", s_data->legal_state, COLOR_WHITE);
     char pips[48];
     snprintf(pips, sizeof(pips), "SYS %d  ENG %d  WEP %d", s_data->pips[0],
              s_data->pips[1], s_data->pips[2]);
-    gfx_text_centered(0, 310, LCD_WIDTH, pips, 5, COLOR_ORANGE);
+    gfx_text_centered(0, 310, LCD_WIDTH, pips, 5, COLOR_ACCENT);
     pill(80, 378, 300, "OVERHEAT", s_data->overheat, true);
     pill(420, 378, 300, "INTERDICT", s_data->interdicted, true);
 }
 
 static void draw_system(void) {
-    value_area(16, 74, 768, s_data->system, 6, COLOR_ORANGE, true);
+    value_area(16, 74, 768, s_data->system, 6, COLOR_ACCENT, true);
     label_value(32, 144, 350, "BODY", s_data->body, COLOR_WHITE);
     label_value(416, 144, 352, "STATION", s_data->station, COLOR_WHITE);
-    label_value(32, 238, 350, "ALLEGIANCE", s_data->allegiance, COLOR_CYAN);
-    label_value(416, 238, 352, "ECONOMY", s_data->economy, COLOR_CYAN);
+    label_value(32, 238, 350, "ALLEGIANCE", s_data->allegiance, COLOR_DETAIL);
+    label_value(416, 238, 352, "ECONOMY", s_data->economy, COLOR_DETAIL);
     label_value(32, 332, 350, "SECURITY", s_data->security, COLOR_WHITE);
     label_value(416, 332, 352, "SOL DIST", s_data->sol_dist, COLOR_WHITE);
 }
 
 static void draw_info(void) {
-    gfx_text(32, 70, "COMMANDER", 3, COLOR_MID_GRAY);
-    value_area(32, 98, 736, s_data->commander, 5, COLOR_ORANGE, false);
-    label_value(32, 158, 350, "GAME MODE", s_data->game_mode, COLOR_CYAN);
-    label_value(416, 158, 352, "FLIGHT STATE", s_data->mode, COLOR_CYAN);
+    gfx_text(32, 70, "COMMANDER", 3, COLOR_MUTED);
+    value_area(32, 98, 736, s_data->commander, 5, COLOR_ACCENT, false);
+    label_value(32, 158, 350, "GAME MODE", s_data->game_mode, COLOR_DETAIL);
+    label_value(416, 158, 352, "FLIGHT STATE", s_data->mode, COLOR_DETAIL);
     label_value(32, 248, 350, "CREDITS", s_data->credits, COLOR_WHITE);
     label_value(416, 248, 352, "SOL DIST", s_data->sol_dist, COLOR_WHITE);
     label_value(32, 338, 736, "CURRENT SYSTEM", s_data->system, COLOR_WHITE);
@@ -161,7 +177,10 @@ void dashboard_touch(int x, int y) {
     if (setup_ui_dialog_open()) {
         setup_ui_touch_dialog(x, y);
     } else if (y >= TAB_TOP) {
-        dashboard_select_page((page_t)(x / TAB_WIDTH));
+        page_t pages[PAGE_COUNT];
+        int count = visible_pages(pages);
+        int tab = x / (LCD_WIDTH / count);
+        if (tab < count) dashboard_select_page(pages[tab]);
     } else if (s_page == PAGE_KEYS) {
         keys_page_touch(x, y);
     } else if (s_page == PAGE_SETUP) {

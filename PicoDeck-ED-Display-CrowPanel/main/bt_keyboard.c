@@ -11,8 +11,8 @@
 #include "nimble/nimble_port_freertos.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
+#include "settings.h"
 
-#define DEVICE_NAME "PicoDeck"
 #define APPEARANCE_KEYBOARD 0x03C1
 /*
  * Longer than on the Pico (60 ms): next to Wi-Fi each report arrives up to
@@ -92,6 +92,7 @@ static uint16_t s_input_handle;
 static volatile uint16_t s_connection = BLE_HS_CONN_HANDLE_NONE;
 static volatile bool s_encrypted;
 static volatile bool s_subscribed;
+static bool s_requested;
 static volatile bool s_started;
 static volatile uint32_t s_connected_ms;
 static volatile bool s_ask_encryption;
@@ -255,8 +256,8 @@ static void advertise(void) {
         .uuids16_is_complete = 1,
         .appearance = APPEARANCE_KEYBOARD,
         .appearance_is_present = 1,
-        .name = (const uint8_t *)DEVICE_NAME,
-        .name_len = sizeof(DEVICE_NAME) - 1,
+        .name = (const uint8_t *)g_settings.bt_name,
+        .name_len = strlen(g_settings.bt_name),
         .name_is_complete = 1,
     };
     const struct ble_gap_adv_params parameters = {
@@ -269,7 +270,7 @@ static void advertise(void) {
     if (!error)
         error = ble_gap_adv_start(s_address_type, NULL, BLE_HS_FOREVER,
                                   &parameters, on_gap_event, NULL);
-    if (!error) ESP_LOGI(TAG, "Visible as \"%s\"", DEVICE_NAME);
+    if (!error) ESP_LOGI(TAG, "Visible as \"%s\"", g_settings.bt_name);
     else if (error != BLE_HS_ENOMEM && error != BLE_HS_EALREADY)
         ESP_LOGW(TAG, "Advertising failed: %d", error);
     /* No free slot is normal for a moment while a PC connects. */
@@ -347,7 +348,17 @@ static void host_task(void *context) {
     nimble_port_freertos_deinit();
 }
 
+bool bt_keyboard_started(void) { return s_requested; }
+
+void bt_keyboard_name_changed(void) {
+    if (!s_started) return;
+    (void)ble_svc_gap_device_name_set(g_settings.bt_name);
+    /* bt_keyboard_task() starts it again with the new name. */
+    if (ble_gap_adv_active()) (void)ble_gap_adv_stop();
+}
+
 void bt_keyboard_init(void) {
+    s_requested = true;
     esp_err_t error = nimble_port_init();
     if (error != ESP_OK) {
         /* The display works without it. */
@@ -369,7 +380,7 @@ void bt_keyboard_init(void) {
     ble_svc_gatt_init();
     int result = ble_gatts_count_cfg(SERVICES);
     if (!result) result = ble_gatts_add_svcs(SERVICES);
-    if (!result) result = ble_svc_gap_device_name_set(DEVICE_NAME);
+    if (!result) result = ble_svc_gap_device_name_set(g_settings.bt_name);
     if (!result)
         result = ble_svc_gap_device_appearance_set(APPEARANCE_KEYBOARD);
     if (result) {
@@ -439,12 +450,12 @@ static void settle_connection(uint32_t age_ms) {
     }
 }
 
-void bt_keyboard_task(bool wifi_connected, uint64_t now_ms) {
+void bt_keyboard_task(bool wifi_settled, uint64_t now_ms) {
     static uint64_t next_advertise_ms;
     if (s_connection != BLE_HS_CONN_HANDLE_NONE) {
         settle_connection((uint32_t)now_ms - s_connected_ms);
     } else if (s_started && now_ms >= next_advertise_ms &&
-               (wifi_connected || now_ms >= WAIT_FOR_WIFI_MS)) {
+               (wifi_settled || now_ms >= WAIT_FOR_WIFI_MS)) {
         /* Advertising stops with every connection attempt, also with those
          * that are never reported as an event. */
         next_advertise_ms = now_ms + ADVERTISE_RETRY_MS;

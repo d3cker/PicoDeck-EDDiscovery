@@ -16,6 +16,9 @@ typedef enum {
     SOUND_GROUP_COUNT,
 } sound_group_t;
 
+/* With the name, the Bluetooth advertisement just fits into its 31 bytes. */
+#define BT_NAME_CAPACITY 19
+
 typedef struct {
     char ssid[33];
     char password[65];
@@ -24,6 +27,11 @@ typedef struct {
     bool sound_on;
     bool sound_speaker;   /* speaker on SPK instead of the buzzer */
     uint8_t sound_groups; /* bit per sound_group_t */
+    bool upside_down;
+    bool pages;    /* ROUTE, SHIP, SYSTEM, INFO */
+    bool keyboard; /* KEYS and Bluetooth; read at start-up */
+    uint8_t theme;
+    char bt_name[BT_NAME_CAPACITY];
 } settings_t;
 
 extern settings_t g_settings;
