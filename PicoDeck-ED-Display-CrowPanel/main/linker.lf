@@ -1,0 +1,14 @@
+# Large buffers that no interrupt or DMA touches live in PSRAM. Wi-Fi and
+# Bluetooth need the internal memory.
+[scheme:picodeck_psram]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:picodeck]
+archive: libmain.a
+entries:
+    websocket_client (picodeck_psram)
+    edd_state (picodeck_psram)
+    console (picodeck_psram)
+    net_wifi (picodeck_psram)

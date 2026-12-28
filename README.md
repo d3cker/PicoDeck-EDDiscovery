@@ -14,6 +14,12 @@ as native RP2040 firmware and communicate with the gaming PC over USB.
 
 ![picodeck](img/picodeck.jpg)
 
+Both functions are also available in one device, the **Elecrow CrowPanel Advance
+5.0"** (ESP32-S3, 800x480). That version uses Wi-Fi for the telemetry and
+Bluetooth for the keyboard instead of USB, and has its own toolchain and instructions:
+[PicoDeck-ED-Display-CrowPanel](PicoDeck-ED-Display-CrowPanel/README.md). The
+rest of this document describes the two Raspberry Pi Pico devices.
+
 
 ## Repository layout
 
@@ -21,10 +27,12 @@ as native RP2040 firmware and communicate with the gaming PC over USB.
 PicoDeck-EDDiscovery/
 |-- common/                  shared USB networking and EDDJSON client
 |-- PicoDeck-ED-Display/     telemetry and route display firmware
+|-- PicoDeck-ED-Display-CrowPanel/  display and keyboard for CrowPanel Advance 5.0"
 |-- PicoDeck-ED-Keyboard/    24-button touch keyboard firmware
 |-- .github/workflows/       manual Linux release build
 |-- tools/                   shared Windows and Linux build tooling
 |-- setup-toolchain.cmd      install the build environment once
+|-- setup-toolchain-esp32.cmd  the same for the CrowPanel (ESP-IDF)
 |-- build-all.cmd            build both firmware images
 `-- dist/                    created by build-all.cmd
 ```

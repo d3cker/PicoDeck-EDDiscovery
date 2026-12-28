@@ -1,0 +1,88 @@
+#include "display.h"
+
+#include <stdbool.h>
+#include <string.h>
+
+#include "board.h"
+#include "esp_attr.h"
+#include "esp_check.h"
+#include "esp_lcd_panel_ops.h"
+#include "esp_lcd_panel_rgb.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
+static esp_lcd_panel_handle_t s_panel;
+static uint16_t *s_buffers[2];
+static int s_front;
+static SemaphoreHandle_t s_frame_done;
+
+static bool IRAM_ATTR on_frame_done(esp_lcd_panel_handle_t panel,
+                                    const esp_lcd_rgb_panel_event_data_t *data,
+                                    void *context) {
+    (void)panel;
+    (void)data;
+    (void)context;
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR(s_frame_done, &woken);
+    return woken == pdTRUE;
+}
+
+void display_init(void) {
+    s_frame_done = xSemaphoreCreateBinary();
+    const esp_lcd_rgb_panel_config_t config = {
+        .clk_src = LCD_CLK_SRC_DEFAULT,
+        .timings = {
+            .pclk_hz = LCD_PCLK_HZ,
+            .h_res = LCD_WIDTH,
+            .v_res = LCD_HEIGHT,
+            .hsync_pulse_width = 4,
+            .hsync_back_porch = 8,
+            .hsync_front_porch = 8,
+            .vsync_pulse_width = 4,
+            .vsync_back_porch = 8,
+            .vsync_front_porch = 8,
+            .flags.pclk_active_neg = 1,
+        },
+        .data_width = 16,
+        .bits_per_pixel = 16,
+        .num_fbs = 2,
+        /* The LCD DMA reads internal RAM, so Wi-Fi traffic on the PSRAM bus
+         * cannot starve it. */
+        .bounce_buffer_size_px = LCD_WIDTH * 10,
+        .dma_burst_size = 64,
+        .hsync_gpio_num = PIN_LCD_HSYNC,
+        .vsync_gpio_num = PIN_LCD_VSYNC,
+        .de_gpio_num = PIN_LCD_DE,
+        .pclk_gpio_num = PIN_LCD_PCLK,
+        .disp_gpio_num = -1,
+        .data_gpio_nums = PINS_LCD_DATA,
+        .flags.fb_in_psram = 1,
+    };
+    ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&config, &s_panel));
+    const esp_lcd_rgb_panel_event_callbacks_t callbacks = {
+        .on_frame_buf_complete = on_frame_done,
+    };
+    ESP_ERROR_CHECK(
+        esp_lcd_rgb_panel_register_event_callbacks(s_panel, &callbacks, NULL));
+    ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(
+        s_panel, 2, (void **)&s_buffers[0], (void **)&s_buffers[1]));
+    memset(s_buffers[0], 0, LCD_WIDTH * LCD_HEIGHT * sizeof(uint16_t));
+    memset(s_buffers[1], 0, LCD_WIDTH * LCD_HEIGHT * sizeof(uint16_t));
+    ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel));
+    ESP_ERROR_CHECK(esp_lcd_panel_init(s_panel));
+}
+
+uint16_t *display_back_buffer(void) { return s_buffers[1 - s_front]; }
+
+const uint16_t *display_front_buffer(void) { return s_buffers[s_front]; }
+
+void display_flip(void) {
+    ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(s_panel, 0, 0, LCD_WIDTH,
+                                              LCD_HEIGHT,
+                                              display_back_buffer()));
+    s_front = 1 - s_front;
+    /* The driver latches the new buffer when the current frame is finished.
+     * Drop a stale signal, then wait for that moment. */
+    xSemaphoreTake(s_frame_done, 0);
+    xSemaphoreTake(s_frame_done, pdMS_TO_TICKS(100));
+}
