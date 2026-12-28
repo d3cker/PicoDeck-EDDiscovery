@@ -256,9 +256,10 @@ Repeated builds with the same toolchain remain incremental.
 ## GitHub release workflow
 
 The repository contains a manual GitHub Actions workflow named **Build and
-release UF2**. It builds both applications on a standard `ubuntu-24.04` GitHub
-hosted runner and publishes a GitHub Release only after the complete build and
-validation succeeds.
+release UF2**. It builds both Pico applications and the CrowPanel firmware on a
+standard `ubuntu-24.04` GitHub hosted runner. It publishes a GitHub Release with
+the two UF2 files and `PicoDeck-ED-Display-CrowPanel.bin` only after the
+complete build and validation succeeds.
 
 ### Reproduce the Linux build locally
 
@@ -276,6 +277,15 @@ and installs them under ignored `.toolchain-linux/` and `.downloads-linux/`
 directories. The second command builds both applications and creates `dist/`.
 Internet access is required for the first setup and for the Pico SDK's pinned
 picotool checkout.
+
+The CrowPanel firmware has its own pair of scripts. They also need the Python
+`venv` module. Run them after the Pico build, because that one starts a new
+`dist/SHA256SUMS.txt`:
+
+```bash
+bash ./tools/setup-toolchain-esp32-linux.sh
+bash ./tools/build-crowpanel-linux.sh
+```
 
 ## Development environment used
 

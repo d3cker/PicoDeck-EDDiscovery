@@ -63,6 +63,6 @@ Framework (ESP-IDF) v5.5.7, Copyright Espressif Systems (Shanghai) CO LTD,
 under the Apache License 2.0. It contains further components under their own
 licenses, including FreeRTOS (MIT), lwIP (BSD), Mbed TLS (Apache 2.0),
 wpa_supplicant (BSD), and Espressif's binary Wi-Fi libraries (Apache 2.0).
-Refer to the ESP-IDF source installed by `tools/setup-toolchain-esp32.ps1` and
+Refer to the ESP-IDF source installed by the `tools/setup-toolchain-esp32*` scripts and
 to the [ESP-IDF copyright notices](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32s3/COPYRIGHT.html).
 The RP2040 images do not contain ESP-IDF.

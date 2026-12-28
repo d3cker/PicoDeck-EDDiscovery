@@ -158,6 +158,22 @@ sounds are not supported on V1.0 and V1.1.
 The pin map is in `main/board.h`, and the backlight commands are in
 `main/panel_io.c`.
 
+## Flash a released image
+
+Download `PicoDeck-ED-Display-CrowPanel.bin` from
+[GitHub Releases](https://github.com/d3cker/PicoDeck-EDDiscovery/releases) and
+write it with esptool (needs Python). `COM6` is an example: see *Ports* in
+Device Manager, `USB-SERIAL CH340K`.
+
+```powershell
+pip install esptool
+python -m esptool --chip esp32s3 --port COM6 --baud 460800 write_flash 0x0 PicoDeck-ED-Display-CrowPanel.bin
+```
+
+This erases all settings saved in the panel, including Wi-Fi and the Bluetooth
+pairing. If the panel was paired before, remove it from the Bluetooth devices in
+Windows and pair it again.
+
 ## Build and flash
 
 Windows 10 or 11 x64. Nothing is installed globally; ESP-IDF v5.5.7 and its
@@ -182,7 +198,8 @@ PicoDeck-ED-Display-CrowPanel\dist\PicoDeck-ED-Display-CrowPanel.bin
 ```
 
 It can be written to offset `0x0` with any ESP32 flash tool. Doing so also
-clears the saved Wi-Fi settings, while `build.cmd -Port` keeps them.
+clears the saved settings, while `build.cmd -Port` keeps them. For Linux, see
+*GitHub release workflow* in the [main README](../README.md).
 
 If flashing does not start, hold **BOOT**, press **RESET**, and release
 **BOOT**. This CH340K was not reliable above 460800 baud.
