@@ -27,3 +27,8 @@ all parsing and state updates.
 USB descriptors are not shared. Display is an NCM-only USB device; Keyboard is
 a composite HID plus NCM device and therefore requires a different descriptor
 tree and TinyUSB configuration.
+
+PicoDeck-ED-Display-CrowPanel (ESP32-S3) also compiles `websocket_client.c` and
+`eddjson_client.c`, but not `net_usb.c` or `lwipopts.h`. Keep the first two free
+of Pico-specific calls other than `time_us_64()` and `get_rand_32()`, or extend
+its `main/compat/` directory.

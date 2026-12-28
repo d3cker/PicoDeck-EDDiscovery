@@ -1,0 +1,296 @@
+#include "sound.h"
+
+#include <math.h>
+#include <stdatomic.h>
+#include <stdint.h>
+
+#include "board.h"
+#include "driver/i2s_std.h"
+#include "esp_check.h"
+#include "esp_rom_sys.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "panel_io.h"
+#include "settings.h"
+
+static const char *TAG = "sound";
+
+/* ---- Buzzer ------------------------------------------------------------- */
+
+/*
+ * The STC8 generates the tone and only knows "on" and "off", so the effects
+ * differ in rhythm. A gate time switches the tone quickly while it is on,
+ * which makes it sound rough.
+ */
+typedef struct {
+    uint16_t on_ms;
+    uint16_t off_ms;
+    uint8_t gate_ms; /* 0: steady tone */
+} beep_t;
+
+/* ---- Speaker ------------------------------------------------------------ */
+
+#define SAMPLE_RATE 22050
+#define CHUNK_FRAMES 128
+/* Peak level; the NS4168 is loud at full scale. */
+#define SPEAKER_LEVEL 0.35f
+
+typedef enum { WAVE_SINE, WAVE_SQUARE, WAVE_SAW } wave_t;
+
+typedef struct {
+    uint16_t from_hz; /* 0: silence */
+    uint16_t to_hz;
+    uint16_t ms;
+    wave_t wave;
+    bool decay; /* fade out like a bell instead of holding the level */
+} note_t;
+
+/* ---- Effects ------------------------------------------------------------ */
+
+#define MAX_STEPS 13
+
+typedef struct {
+    const char *name;
+    sound_group_t group;
+    beep_t beeps[MAX_STEPS]; /* ends at on_ms == 0 */
+    note_t notes[MAX_STEPS]; /* ends at ms == 0 */
+} effect_t;
+
+static const effect_t EFFECTS[SOUND_COUNT] = {
+    [SOUND_TOUCH] = {"touch", SOUND_GROUP_TOUCH,
+        {{0}}, /* see click_on_buzzer() */
+        {{1200, 300, 14, WAVE_SINE, true}}},
+    [SOUND_ROUTE_CLEARED] = {"route cleared", SOUND_GROUP_JUMPS,
+        {{90, 40, 3}, {40, 0, 3}},
+        {{784, 784, 90, WAVE_SINE, true}, {523, 523, 160, WAVE_SINE, true}}},
+    [SOUND_ROUTE] = {"route", SOUND_GROUP_JUMPS,
+        {{30, 50, 0}, {90, 0, 0}},
+        {{523, 523, 80, WAVE_SINE, true}, {784, 784, 80, WAVE_SINE, true},
+         {1047, 1047, 220, WAVE_SINE, true}}},
+    /* Charge-up, then a click into the next system. */
+    [SOUND_JUMP] = {"jump", SOUND_GROUP_JUMPS,
+        {{15, 65, 0}, {15, 45, 0}, {15, 25, 0}, {15, 10, 0}, {130, 0, 0}},
+        {{110, 1300, 380, WAVE_SAW, false}, {0, 0, 30, WAVE_SINE, false},
+         {1568, 1568, 90, WAVE_SINE, true}, {1047, 1047, 260, WAVE_SINE, true}}},
+    [SOUND_ARRIVED] = {"arrived", SOUND_GROUP_JUMPS,
+        {{70, 50, 0}, {70, 50, 0}, {70, 50, 0}, {280, 0, 0}},
+        {{523, 523, 110, WAVE_SINE, true}, {659, 659, 110, WAVE_SINE, true},
+         {784, 784, 110, WAVE_SINE, true}, {1047, 1047, 450, WAVE_SINE, true}}},
+    [SOUND_SHIELDS_UP] = {"shields up", SOUND_GROUP_SHIELDS,
+        {{120, 20, 4}, {120, 20, 2}, {120, 0, 0}},
+        {{180, 1050, 420, WAVE_SINE, false},
+         {1319, 1319, 300, WAVE_SINE, true}}},
+    [SOUND_LOW_FUEL] = {"low fuel", SOUND_GROUP_LOW_FUEL,
+        {{220, 120, 0}, {90, 420, 0}, {220, 120, 0}, {90, 0, 0}},
+        {{659, 659, 200, WAVE_SQUARE, true}, {440, 440, 320, WAVE_SQUARE, true},
+         {0, 0, 200, WAVE_SINE, false},
+         {659, 659, 200, WAVE_SQUARE, true}, {440, 440, 320, WAVE_SQUARE, true}}},
+    [SOUND_DANGER] = {"danger", SOUND_GROUP_DANGER,
+        {{50, 40, 0}, {50, 40, 0}, {50, 220, 0},
+         {50, 40, 0}, {50, 40, 0}, {50, 0, 0}},
+        {{988, 988, 60, WAVE_SQUARE, false}, {0, 0, 35, WAVE_SINE, false},
+         {988, 988, 60, WAVE_SQUARE, false}, {0, 0, 35, WAVE_SINE, false},
+         {988, 988, 60, WAVE_SQUARE, false}, {0, 0, 200, WAVE_SINE, false},
+         {988, 988, 60, WAVE_SQUARE, false}, {0, 0, 35, WAVE_SINE, false},
+         {988, 988, 60, WAVE_SQUARE, false}, {0, 0, 35, WAVE_SINE, false},
+         {988, 988, 60, WAVE_SQUARE, false}}},
+    [SOUND_OVERHEAT] = {"overheat", SOUND_GROUP_OVERHEAT,
+        {{160, 60, 5}, {160, 60, 0}, {160, 60, 5}, {160, 60, 0},
+         {160, 60, 5}, {160, 0, 0}},
+        {{932, 932, 170, WAVE_SQUARE, false}, {622, 622, 170, WAVE_SQUARE, false},
+         {932, 932, 170, WAVE_SQUARE, false}, {622, 622, 170, WAVE_SQUARE, false},
+         {932, 932, 170, WAVE_SQUARE, false}, {622, 622, 170, WAVE_SQUARE, false}}},
+    [SOUND_SHIELDS_DOWN] = {"shields down", SOUND_GROUP_SHIELDS,
+        {{200, 20, 0}, {200, 20, 2}, {200, 20, 4}, {250, 0, 8}},
+        {{1300, 140, 520, WAVE_SAW, false}, {0, 0, 40, WAVE_SINE, false},
+         {110, 70, 350, WAVE_SQUARE, true}}},
+    [SOUND_INTERDICT] = {"interdict", SOUND_GROUP_INTERDICT,
+        {{300, 0, 2}, {150, 60, 0}, {300, 0, 2}, {150, 60, 0},
+         {300, 0, 2}, {150, 60, 0}, {450, 0, 0}},
+        {{350, 1250, 260, WAVE_SAW, false}, {1250, 350, 260, WAVE_SAW, false},
+         {350, 1250, 260, WAVE_SAW, false}, {1250, 350, 260, WAVE_SAW, false},
+         {350, 1250, 260, WAVE_SAW, false}, {1250, 350, 260, WAVE_SAW, false},
+         {350, 1400, 450, WAVE_SAW, false}}},
+};
+
+static TaskHandle_t s_task;
+static atomic_uint s_pending;
+static atomic_int s_playing = -1;
+static i2s_chan_handle_t s_i2s;
+static atomic_int s_click_us = 500;
+
+static bool enabled(sound_t sound) {
+    return g_settings.sound_on &&
+           (g_settings.sound_groups & (1u << EFFECTS[sound].group));
+}
+
+/* A more important sound is waiting, or this one was just turned off. */
+static bool interrupted(sound_t sound) {
+    return (atomic_load(&s_pending) >> (sound + 1)) != 0 || !enabled(sound);
+}
+
+static void buzzer_off(void) {
+    /* Must not fail: the buzzer would continue. */
+    for (int i = 0; i < 20 && !panel_buzzer_set(false); ++i)
+        vTaskDelay(pdMS_TO_TICKS(5));
+}
+
+/* A pulse of a few periods is heard as the click of a key, not as a tone. */
+static void click_on_buzzer(void) {
+    if (panel_buzzer_set(true)) esp_rom_delay_us(atomic_load(&s_click_us));
+    buzzer_off();
+}
+
+static void play_on_buzzer(sound_t sound) {
+    if (sound == SOUND_TOUCH) {
+        click_on_buzzer();
+        return;
+    }
+    for (const beep_t *beep = EFFECTS[sound].beeps;
+         beep < EFFECTS[sound].beeps + MAX_STEPS && beep->on_ms &&
+         !interrupted(sound); ++beep) {
+        TickType_t wake = xTaskGetTickCount();
+        if (!beep->gate_ms) {
+            if (!panel_buzzer_set(true)) break;
+            vTaskDelayUntil(&wake, pdMS_TO_TICKS(beep->on_ms));
+        } else {
+            bool on = true;
+            for (int ms = 0; ms < beep->on_ms; ms += beep->gate_ms) {
+                if (!panel_buzzer_set(on)) break;
+                on = !on;
+                vTaskDelayUntil(&wake, pdMS_TO_TICKS(beep->gate_ms));
+            }
+        }
+        buzzer_off();
+        if (beep->off_ms) vTaskDelayUntil(&wake, pdMS_TO_TICKS(beep->off_ms));
+    }
+}
+
+static void speaker_open(void) {
+    if (s_i2s) return;
+    i2s_chan_config_t channel =
+        I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
+    channel.dma_desc_num = 4;
+    channel.dma_frame_num = CHUNK_FRAMES;
+    channel.auto_clear = true; /* silence between effects */
+    ESP_ERROR_CHECK(i2s_new_channel(&channel, &s_i2s, NULL));
+    const i2s_std_config_t config = {
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(SAMPLE_RATE),
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(
+            I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+        .gpio_cfg = {
+            .mclk = I2S_GPIO_UNUSED,
+            .bclk = PIN_I2S_BCLK,
+            .ws = PIN_I2S_LRCLK,
+            .dout = PIN_I2S_DOUT,
+            .din = I2S_GPIO_UNUSED,
+        },
+    };
+    ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_i2s, &config));
+    ESP_ERROR_CHECK(i2s_channel_enable(s_i2s));
+    panel_amplifier_set(true);
+}
+
+static void speaker_close(void) {
+    if (!s_i2s) return;
+    panel_amplifier_set(false);
+    ESP_ERROR_CHECK(i2s_channel_disable(s_i2s));
+    ESP_ERROR_CHECK(i2s_del_channel(s_i2s));
+    s_i2s = NULL;
+}
+
+static float wave_value(wave_t wave, float phase) {
+    float sine = sinf(phase * 6.2831853f);
+    switch (wave) {
+    /* Softened, so that small speakers do not rattle. */
+    case WAVE_SQUARE: return 0.7f * tanhf(4.0f * sine);
+    case WAVE_SAW: return 0.6f * (2.0f * phase - 1.0f) + 0.3f * sine;
+    default: return sine;
+    }
+}
+
+static void play_on_speaker(sound_t sound) {
+    static int16_t chunk[CHUNK_FRAMES * 2];
+    const int ramp = SAMPLE_RATE / 250; /* 4 ms, avoids clicks */
+    float phase = 0;
+    for (const note_t *note = EFFECTS[sound].notes;
+         note < EFFECTS[sound].notes + MAX_STEPS && note->ms; ++note) {
+        int total = note->ms * SAMPLE_RATE / 1000;
+        for (int done = 0; done < total;) {
+            if (interrupted(sound)) return;
+            int frames = total - done < CHUNK_FRAMES ? total - done
+                                                     : CHUNK_FRAMES;
+            for (int i = 0; i < frames; ++i, ++done) {
+                float progress = (float)done / (float)total;
+                float level = note->from_hz ? SPEAKER_LEVEL : 0;
+                if (note->decay) level *= expf(-4.0f * progress);
+                if (done < ramp) level *= (float)done / ramp;
+                if (total - done < ramp) level *= (float)(total - done) / ramp;
+                /* Equal steps in pitch rather than in hertz. */
+                float hz = note->from_hz == note->to_hz ? note->from_hz
+                    : note->from_hz * powf((float)note->to_hz / note->from_hz,
+                                           progress);
+                phase += hz / SAMPLE_RATE;
+                if (phase >= 1.0f) phase -= 1.0f;
+                int16_t value =
+                    (int16_t)(32767.0f * level * wave_value(note->wave, phase));
+                chunk[2 * i] = chunk[2 * i + 1] = value;
+            }
+            size_t written;
+            if (i2s_channel_write(s_i2s, chunk, frames * 2 * sizeof(int16_t),
+                                  &written, 200) != ESP_OK) {
+                ESP_LOGW(TAG, "Speaker output failed");
+                return;
+            }
+        }
+    }
+}
+
+static void sound_task(void *context) {
+    (void)context;
+    while (true) {
+        unsigned pending = atomic_load(&s_pending);
+        if (!pending) {
+            atomic_store(&s_playing, -1);
+            if (!g_settings.sound_on || !g_settings.sound_speaker)
+                speaker_close();
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+            continue;
+        }
+        sound_t sound = (sound_t)(31 - __builtin_clz(pending));
+        atomic_store(&s_playing, sound);
+        atomic_fetch_and(&s_pending, ~(1u << sound));
+        if (!enabled(sound)) continue;
+        bool speaker = g_settings.sound_speaker;
+        if (sound != SOUND_TOUCH)
+            ESP_LOGI(TAG, "%s on %s", EFFECTS[sound].name,
+                     speaker ? "speaker" : "buzzer");
+        if (speaker) {
+            speaker_open();
+            play_on_speaker(sound);
+        } else {
+            speaker_close();
+            play_on_buzzer(sound);
+        }
+    }
+}
+
+void sound_init(void) {
+    /* The buzzer keeps its state if only the ESP32 was reset. */
+    panel_buzzer_set(false);
+    panel_amplifier_set(false);
+    xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 6, &s_task, 0);
+}
+
+void sound_set_click_us(int us) {
+    if (us >= 0 && us <= 20000) atomic_store(&s_click_us, us);
+}
+
+void sound_play(sound_t sound) {
+    if (!s_task || !enabled(sound)) return;
+    /* A late click after another sound would only confuse. */
+    if (sound == SOUND_TOUCH && atomic_load(&s_playing) > SOUND_TOUCH) return;
+    atomic_fetch_or(&s_pending, 1u << sound);
+    xTaskNotifyGive(s_task);
+}
