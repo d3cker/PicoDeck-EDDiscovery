@@ -13,6 +13,9 @@ typedef enum {
     SOUND_GROUP_OVERHEAT,
     SOUND_GROUP_DANGER,
     SOUND_GROUP_INTERDICT,
+    /* From here on in a second saved byte, which older versions do not have. */
+    SOUND_GROUP_SCAN = 8,
+    SOUND_GROUP_LETTERS,
     SOUND_GROUP_COUNT,
 } sound_group_t;
 
@@ -26,12 +29,14 @@ typedef struct {
     uint8_t brightness; /* 1 (dimmest) to BRIGHTNESS_LEVELS (brightest) */
     bool sound_on;
     bool sound_speaker;   /* speaker on SPK instead of the buzzer */
-    uint8_t sound_groups; /* bit per sound_group_t */
+    uint16_t sound_groups; /* bit per sound_group_t */
     bool upside_down;
     bool pages;    /* ROUTE, SHIP, SYSTEM, INFO */
     bool keyboard; /* KEYS and Bluetooth; read at start-up */
     uint8_t theme;
     char bt_name[BT_NAME_CAPACITY];
+    bool touch_calibrated; /* resistive touch screen only */
+    float touch_map[6];    /* see touch_map.h */
 } settings_t;
 
 extern settings_t g_settings;

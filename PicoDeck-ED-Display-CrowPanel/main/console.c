@@ -11,14 +11,17 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#define LINE_CAPACITY 8192
+#ifndef CONSOLE_LINE_CAPACITY
+#define CONSOLE_LINE_CAPACITY 8192
+#endif
+#define UART_BUFFER_SIZE 16384
 
-static char s_line[LINE_CAPACITY];
+static char s_line[CONSOLE_LINE_CAPACITY];
 static size_t s_length;
 static bool s_overflow;
 
 void console_init(void) {
-    ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, 2 * LINE_CAPACITY, 0, 0,
+    ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, UART_BUFFER_SIZE, 0, 0,
                                         NULL, 0));
 }
 
@@ -76,7 +79,7 @@ void console_dump_screen(void) {
     printf("\n#BEGIN %d %d\n", LCD_WIDTH, LCD_HEIGHT);
     for (int y = 0; y < LCD_HEIGHT; ++y) {
         /* Takes several seconds; let the idle task feed its watchdog. */
-        if (y % 32 == 0) vTaskDelay(2);
+        if (y % 4 == 0) vTaskDelay(2);
         const uint16_t *row = frame + y * LCD_WIDTH;
         if (y && memcmp(row, row - LCD_WIDTH, LCD_WIDTH * 2) == 0) {
             printf("#R %d\n", y);

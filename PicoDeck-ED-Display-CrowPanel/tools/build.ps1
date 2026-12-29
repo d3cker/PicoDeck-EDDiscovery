@@ -1,11 +1,13 @@
 param(
     # Serial port of the panel, for example COM6. Flashes after the build.
-    [string]$Port = ""
+    [string]$Port = "",
+    # Folder of the firmware to build; the image gets the same name.
+    [string]$Project = "PicoDeck-ED-Display-CrowPanel"
 )
 
 $ErrorActionPreference = "Stop"
-$projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
-$repositoryRoot = Split-Path $projectRoot -Parent
+$repositoryRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
+$projectRoot = Join-Path $repositoryRoot $Project
 $toolchainRoot = Join-Path $repositoryRoot ".toolchain"
 $build = Join-Path $projectRoot "build"
 $dist = Join-Path $projectRoot "dist"
@@ -38,7 +40,7 @@ if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 
 # One image that contains bootloader, partition table and application.
 New-Item -ItemType Directory -Force $dist | Out-Null
-$firmware = Join-Path $dist "PicoDeck-ED-Display-CrowPanel.bin"
+$firmware = Join-Path $dist "$Project.bin"
 Push-Location $build
 try {
     & $python -m esptool --chip esp32s3 merge_bin -o $firmware "@flash_args"

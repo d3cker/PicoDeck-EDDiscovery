@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "board.h"
+#include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_lcd_panel_ops.h"
@@ -36,10 +37,10 @@ void display_init(void) {
             .h_res = LCD_WIDTH,
             .v_res = LCD_HEIGHT,
             .hsync_pulse_width = 4,
-            .hsync_back_porch = 8,
+            .hsync_back_porch = LCD_HSYNC_BACK_PORCH,
             .hsync_front_porch = 8,
             .vsync_pulse_width = 4,
-            .vsync_back_porch = 8,
+            .vsync_back_porch = LCD_VSYNC_BACK_PORCH,
             .vsync_front_porch = 8,
             .flags.pclk_active_neg = 1,
         },
@@ -59,6 +60,14 @@ void display_init(void) {
         .flags.fb_in_psram = 1,
     };
     ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&config, &s_panel));
+#ifdef LCD_DRIVE_CAPABILITY
+    static const uint8_t pins[] = {PIN_LCD_DE, PIN_LCD_VSYNC, PIN_LCD_HSYNC,
+                                   PIN_LCD_PCLK};
+    for (size_t i = 0; i < sizeof(pins); ++i)
+        gpio_set_drive_capability(pins[i], LCD_DRIVE_CAPABILITY);
+    for (size_t i = 0; i < 16; ++i)
+        gpio_set_drive_capability(config.data_gpio_nums[i], LCD_DRIVE_CAPABILITY);
+#endif
     const esp_lcd_rgb_panel_event_callbacks_t callbacks = {
         .on_frame_buf_complete = on_frame_done,
     };
