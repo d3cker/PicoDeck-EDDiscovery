@@ -8,18 +8,19 @@ licenses of the third-party material listed below.
 
 The generated icon masks in
 `PicoDeck-ED-Keyboard/assets/icons.c`, including copies embedded in
-`PicoDeck-ED-Keyboard.uf2` and `PicoDeck-ED-Display-CrowPanel.bin`, are derived from the **Sidewinder Orange** theme in
+`PicoDeck-ED-Keyboard.uf2`, `PicoDeck-ED-Display-CrowPanel.bin`, and
+`PicoDeck-ED-Display-FNK0115N.bin`, are derived from the **Sidewinder Orange** theme in
 [`streamdeck-elite-icons`](https://github.com/Ordo-Corona-Stellarum/streamdeck-elite-icons)
 at commit `d2f58e41d86374dfc67efe15098d06f021d4cb79`.
 
 - original artwork: Copyright (C) 2020 Keath Milligan
 - license: [Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/)
 - changes: the source PNG artwork was resized and converted into four-level
-  alpha masks for rendering by the firmware; the CrowPanel version scales them
+  alpha masks for rendering by the firmware; the ESP32-S3 versions scale them
   up while drawing
 - upstream notice in the source tree:
   `PicoDeck-ED-Keyboard/assets/UPSTREAM_LICENSE.md` (copied as
-  `ICON_UPSTREAM_LICENSE.md` in Keyboard and CrowPanel release bundles)
+  `ICON_UPSTREAM_LICENSE.md` in Keyboard and ESP32-S3 release bundles)
 
 The generated masks remain available under CC BY-SA 3.0. When redistributing
 the Keyboard source or a firmware image containing these masks, preserve the
@@ -58,8 +59,8 @@ Computer Science, under its BSD-style 3-Clause license. Refer to
 
 ## ESP-IDF
 
-PicoDeck-ED-Display-CrowPanel and PicoDeck-ED-Info-CrowPanel are built with the Espressif IoT Development
-Framework (ESP-IDF) v5.5.7, Copyright Espressif Systems (Shanghai) CO LTD,
+The CrowPanel and FNK0115N images of PicoDeck-ED-Display and PicoDeck-ED-Info
+are built with the Espressif IoT Development Framework (ESP-IDF) v5.5.7, Copyright Espressif Systems (Shanghai) CO LTD,
 under the Apache License 2.0. It contains further components under their own
 licenses, including FreeRTOS (MIT), lwIP (BSD), Mbed TLS (Apache 2.0),
 wpa_supplicant (BSD), and Espressif's binary Wi-Fi libraries (Apache 2.0).

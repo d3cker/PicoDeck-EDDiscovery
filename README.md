@@ -14,18 +14,36 @@ as native RP2040 firmware and communicate with the gaming PC over USB.
 
 ![picodeck](img/picodeck.jpg)
 
-Both functions are also available in one device, the **Elecrow CrowPanel Advance
-5.0"** (ESP32-S3, 800x480). That version uses Wi-Fi for the telemetry and
-Bluetooth for the keyboard instead of USB, and has its own toolchain and instructions:
-[PicoDeck-ED-Display-CrowPanel](PicoDeck-ED-Display-CrowPanel/README.md).
+Instead of two Picos you can also use a single 5" touch panel, see the next section.
 
-A second firmware for the same panel is an animated guide to the current star
-system, with planets, materials, and Powerplay:
-[PicoDeck-ED-Info-CrowPanel](PicoDeck-ED-Info-CrowPanel/README.md).
+## 5" touch panels (ESP32-S3)
 
-Both also run on the **Freenove FNK0115N** (ESP32-S3, 800x480, resistive touch):
-[PicoDeck-ED-Display-FNK0115N](PicoDeck-ED-Display-FNK0115N/README.md). The
-rest of this document describes the two Raspberry Pi Pico devices.
+One such panel can replace both Picos. It gets the telemetry over Wi-Fi and is a
+Bluetooth keyboard. Two models are supported, with the same pages, themes, and
+sounds.
+
+| | Elecrow CrowPanel Advance 5.0" | Freenove FNK0115N 5.0" |
+|---|:---:|:---:|
+| | <a href="https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html"><img src="https://www.elecrow.com/wiki/assets/images/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display/advance-5.0-0.webp" width="330" alt="Elecrow CrowPanel Advance 5.0"></a> | <a href="https://github.com/Freenove/Freenove_ESP32_S3_Display_FNK0115"><img src="https://raw.githubusercontent.com/Freenove/Freenove_ESP32_S3_Display_FNK0115/5584794d0f81184e12d0d8c374cf0e5f7f0329f7/Picture/FNK0115N_Top.png" width="260" alt="Freenove FNK0115N"></a> |
+| Screen | 800x480 IPS, wide viewing angle | 800x480 TN, narrow viewing angle |
+| Touch | capacitive, a light touch is enough | resistive, press with a fingernail or a pen |
+| Sound | buzzer on the board, or a speaker | speaker |
+| Telemetry and keyboard | [PicoDeck-ED-Display-CrowPanel](PicoDeck-ED-Display-CrowPanel/README.md) | [PicoDeck-ED-Display-FNK0115N](PicoDeck-ED-Display-FNK0115N/README.md) |
+| Star system guide | [PicoDeck-ED-Info-CrowPanel](PicoDeck-ED-Info-CrowPanel/README.md) | [PicoDeck-ED-Info-FNK0115N](PicoDeck-ED-Info-FNK0115N/README.md) |
+
+<sub>Board pictures: © Elecrow; Freenove, [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
+They are loaded from the manufacturers.</sub>
+
+Choose what the panel should do; it runs one firmware at a time:
+
+| Telemetry and keyboard | Star system guide |
+|:---:|:---:|
+| ![keyboard page](img/crowpanel-keys.png) | ![planet page](img/crowpanel-info-planet.png) |
+| Route, ship, and warnings, and a Bluetooth keyboard with 24 buttons. It replaces both Picos. | Animated map of the current system with planets, materials, stations, Powerplay, and scan values. |
+
+Each panel has its own `.bin` file, and USB is only needed for power and for
+flashing. Installation and build are described behind the links in the first table. **The rest of this document describes the two Raspberry Pi
+Pico devices.**
 
 
 ## Repository layout
@@ -36,8 +54,8 @@ PicoDeck-EDDiscovery/
 |-- PicoDeck-ED-Display/     telemetry and route display firmware
 |-- PicoDeck-ED-Display-CrowPanel/  display and keyboard for CrowPanel Advance 5.0"
 |-- PicoDeck-ED-Info-CrowPanel/  animated star system guide for the same CrowPanel
-|-- PicoDeck-ED-Display-FNK0115N/  the same two for the Freenove FNK0115N
-|-- PicoDeck-ED-Info-FNK0115N/
+|-- PicoDeck-ED-Display-FNK0115N/  display and keyboard for Freenove FNK0115N
+|-- PicoDeck-ED-Info-FNK0115N/   animated star system guide for the same Freenove
 |-- PicoDeck-ED-Keyboard/    24-button touch keyboard firmware
 |-- .github/workflows/       manual Linux release build
 |-- tools/                   shared Windows and Linux build tooling
