@@ -19,9 +19,12 @@ look up bodies on the web.
   target star, with its name and class, and whether you can scoop fuel there.
 - **Arrival:** the star appears with the first facts about the system. If nobody
   scanned it before you, it says **FIRST DISCOVERY!**
-- **Tour:** after a minute without a touch on the SYSTEM page, it shows all
-  scanned bodies one after the other.
-- The ship's computer has a comment on everything. Do not take it personally.
+- **New scan:** when you scan a body while the SYSTEM page is open, its data is
+  shown for 8 seconds, then the map returns. A nav beacon, which reports all
+  bodies at once, only fills the map.
+- **New station:** a station or installation that you find is shown the same way.
+- **Sounds:** a burst of data for a new scan or station, and the clatter of a teletype
+  while the facts are typed on arrival. **SETUP > SOUNDS** has a switch for each.
 
 ![hyperspace](../img/crowpanel-info-hyperspace.png)
 
@@ -29,8 +32,8 @@ look up bodies on the web.
 
 | Page | Content |
 |---|---|
-| SYSTEM | map with the bodies on their orbits; touch one to open it, or **TOUR** |
-| BODIES | list of stars, planets, and moons; touch a row to open it |
+| SYSTEM | map with the bodies on their orbits; touch one to open it, **TOUR** shows all scanned ones one after the other. Below it the signals: stations, installations, megaships, beacons, carriers, mining sites, conflict zones |
+| BODIES | list of stars, planets, moons, and signals; touch a row to open it |
 | MATS | materials, rarest first, each with the best body to collect it |
 | FORCES | controlling faction, population, and Powerplay: power, control, reinforcement against undermining, rivals |
 | VALUE | what your scans are worth, and what mapping would add |
@@ -47,7 +50,13 @@ The map shows the order of the bodies, not their real distances and positions.
 
 ## What EDDiscovery does not tell
 
-- Only bodies that you scanned are known. Use the discovery scanner after a jump.
+- The discovery scanner (honk) only counts the bodies. The panel shows the ones it
+  knows nothing about as question marks around the map. They turn into planets
+  when you scan them: with the FSS scanner, at a nav beacon (all at once), or by
+  flying close.
+- Where a station is, and of which type. In a list of several signals it does not
+  tell stations from installations. If there are very many signals, it only
+  tells their number. Signals that disappear after some minutes are not shown.
 - The factions apart from the controlling one are not available.
 - Powerplay and population come from the text of the last jump in EDDiscovery's
   journal. They need EDDiscovery in English, and appear after the first jump into
@@ -80,7 +89,6 @@ Wi-Fi, SETUP, themes, text, sounds, and the drivers are compiled from
 | `messages.c` | connection and requests to EDDiscovery |
 | `system_info.c`, `json.c` | what is known about the star system |
 | `ui.c` | pages, hyperspace, and arrival |
-| `quips.c` | comments of the ship's computer |
 | `globe.c`, `painter.c` | planets and stars, painted in the background |
 | `fx.c` | star field, corona, orbits, tunnel |
 | `canvas.c` | draws frames in strips in fast memory |

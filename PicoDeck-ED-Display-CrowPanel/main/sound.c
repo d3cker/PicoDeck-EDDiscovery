@@ -7,12 +7,16 @@
 #include "board.h"
 #include "driver/i2s_std.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_rom_sys.h"
 #include "esp_log.h"
+#include "esp_random.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "panel_io.h"
 #include "settings.h"
+#include "teletype.h"
 
 static const char *TAG = "sound";
 
@@ -31,7 +35,7 @@ typedef struct {
 
 /* ---- Speaker ------------------------------------------------------------ */
 
-#define SAMPLE_RATE 22050
+#define SAMPLE_RATE TELETYPE_RATE
 #define CHUNK_FRAMES 128
 /* Peak level; the NS4168 is loud at full scale. */
 #define SPEAKER_LEVEL 0.35f
@@ -58,6 +62,18 @@ typedef struct {
 } effect_t;
 
 static const effect_t EFFECTS[SOUND_COUNT] = {
+    [SOUND_LETTER] = {"letter", SOUND_GROUP_LETTERS,
+        {{0}}, {{0}}}, /* see teletype_on_...() */
+    [SOUND_LINE] = {"line", SOUND_GROUP_LETTERS, {{0}}, {{0}}},
+    /* A burst of data, then "got it" */
+    [SOUND_SCAN] = {"scan", SOUND_GROUP_SCAN,
+        {{12, 28, 0}, {12, 28, 0}, {12, 14, 0}, {12, 14, 0}, {12, 14, 0},
+         {12, 70, 0}, {35, 45, 0}, {110, 0, 0}},
+        {{880, 880, 32, WAVE_SQUARE, false}, {1175, 1175, 32, WAVE_SQUARE, false},
+         {988, 988, 32, WAVE_SQUARE, false}, {1319, 1319, 32, WAVE_SQUARE, false},
+         {880, 880, 32, WAVE_SQUARE, false}, {0, 0, 40, WAVE_SINE, false},
+         {440, 1319, 110, WAVE_SAW, false}, {1319, 1319, 70, WAVE_SINE, true},
+         {1760, 1760, 260, WAVE_SINE, true}}},
     [SOUND_TOUCH] = {"touch", SOUND_GROUP_TOUCH,
         {{0}}, /* see click_on_buzzer() */
         {{1200, 300, 14, WAVE_SINE, true}}},
@@ -119,6 +135,10 @@ static atomic_uint s_pending;
 static atomic_int s_playing = -1;
 static i2s_chan_handle_t s_i2s;
 static atomic_int s_click_us = 500;
+/* The rattle of letters goes on until none came for this time, which is longer
+ * than a frame of the display. */
+#define RATTLE_HOLD_MS 55u
+static atomic_uint s_letter_ms;
 
 static bool enabled(sound_t sound) {
     return g_settings.sound_on &&
@@ -130,6 +150,13 @@ static bool interrupted(sound_t sound) {
     return (atomic_load(&s_pending) >> (sound + 1)) != 0 || !enabled(sound);
 }
 
+static unsigned time_ms(void) { return (unsigned)(esp_timer_get_time() / 1000); }
+
+static bool rattling(void) {
+    return !interrupted(SOUND_LETTER) &&
+           time_ms() - atomic_load(&s_letter_ms) < RATTLE_HOLD_MS;
+}
+
 static void buzzer_off(void) {
     /* Must not fail: the buzzer would continue. */
     for (int i = 0; i < 20 && !panel_buzzer_set(false); ++i)
@@ -137,14 +164,34 @@ static void buzzer_off(void) {
 }
 
 /* A pulse of a few periods is heard as the click of a key, not as a tone. */
-static void click_on_buzzer(void) {
-    if (panel_buzzer_set(true)) esp_rom_delay_us(atomic_load(&s_click_us));
+static void click_on_buzzer(int us) {
+    if (panel_buzzer_set(true)) esp_rom_delay_us(us);
     buzzer_off();
 }
 
+/* Uneven clicks, as no two type bars are the same */
+static void teletype_on_buzzer(sound_t sound) {
+    if (sound == SOUND_LETTER) {
+        while (rattling()) {
+            click_on_buzzer(400 + (int)(esp_random() % 600u));
+            vTaskDelay(pdMS_TO_TICKS(16));
+        }
+        return;
+    }
+    for (int i = 0; i < 3 && !interrupted(sound); ++i) {
+        click_on_buzzer(400);
+        vTaskDelay(pdMS_TO_TICKS(11));
+    }
+    click_on_buzzer(2500);
+}
+
 static void play_on_buzzer(sound_t sound) {
+    if (sound < SOUND_TOUCH) {
+        teletype_on_buzzer(sound);
+        return;
+    }
     if (sound == SOUND_TOUCH) {
-        click_on_buzzer();
+        click_on_buzzer(atomic_load(&s_click_us));
         return;
     }
     for (const beep_t *beep = EFFECTS[sound].beeps;
@@ -210,7 +257,40 @@ static float wave_value(wave_t wave, float phase) {
     }
 }
 
+static bool speaker_write(const int16_t *samples, int frames) {
+    size_t written;
+    if (i2s_channel_write(s_i2s, samples, frames * 2 * sizeof(int16_t),
+                          &written, 200) == ESP_OK) return true;
+    ESP_LOGW(TAG, "Speaker output failed");
+    return false;
+}
+
+static void teletype_on_speaker(sound_t sound) {
+    /* Internal RAM is scarce. */
+    static struct {
+        float mono[TELETYPE_PART_FRAMES];
+        int16_t stereo[TELETYPE_PART_FRAMES * 2];
+    } *buffer;
+    if (!buffer) buffer = heap_caps_malloc(sizeof(*buffer), MALLOC_CAP_SPIRAM);
+    if (!buffer) return;
+    bool letters = sound == SOUND_LETTER;
+    int frames;
+    for (int part = 0; letters ? rattling() : !interrupted(sound); ++part) {
+        frames = letters ? teletype_render(TELETYPE_LETTER, 0, buffer->mono)
+                         : teletype_render(TELETYPE_LINE, part, buffer->mono);
+        if (!frames) return;
+        for (int i = 0; i < frames; ++i)
+            buffer->stereo[2 * i] = buffer->stereo[2 * i + 1] =
+                (int16_t)(32767.0f * buffer->mono[i]);
+        if (!speaker_write(buffer->stereo, frames)) return;
+    }
+}
+
 static void play_on_speaker(sound_t sound) {
+    if (sound < SOUND_TOUCH) {
+        teletype_on_speaker(sound);
+        return;
+    }
     static int16_t chunk[CHUNK_FRAMES * 2];
     const int ramp = SAMPLE_RATE / 250; /* 4 ms, avoids clicks */
     float phase = 0;
@@ -237,12 +317,7 @@ static void play_on_speaker(sound_t sound) {
                     (int16_t)(32767.0f * level * wave_value(note->wave, phase));
                 chunk[2 * i] = chunk[2 * i + 1] = value;
             }
-            size_t written;
-            if (i2s_channel_write(s_i2s, chunk, frames * 2 * sizeof(int16_t),
-                                  &written, 200) != ESP_OK) {
-                ESP_LOGW(TAG, "Speaker output failed");
-                return;
-            }
+            if (!speaker_write(chunk, frames)) return;
         }
     }
 }
@@ -263,7 +338,7 @@ static void sound_task(void *context) {
         atomic_fetch_and(&s_pending, ~(1u << sound));
         if (!enabled(sound)) continue;
         bool speaker = g_settings.sound_speaker;
-        if (sound != SOUND_TOUCH)
+        if (sound > SOUND_TOUCH)
             ESP_LOGI(TAG, "%s on %s", EFFECTS[sound].name,
                      speaker ? "speaker" : "buzzer");
         if (speaker) {
@@ -290,7 +365,8 @@ void sound_set_click_us(int us) {
 void sound_play(sound_t sound) {
     if (!s_task || !enabled(sound)) return;
     /* A late click after another sound would only confuse. */
-    if (sound == SOUND_TOUCH && atomic_load(&s_playing) > SOUND_TOUCH) return;
+    if (sound <= SOUND_TOUCH && atomic_load(&s_playing) > SOUND_TOUCH) return;
+    if (sound == SOUND_LETTER) atomic_store(&s_letter_ms, time_ms());
     atomic_fetch_or(&s_pending, 1u << sound);
     xTaskNotifyGive(s_task);
 }

@@ -7,7 +7,10 @@
  * Ordered by priority: a sound interrupts the ones above it in this list.
  */
 typedef enum {
-    SOUND_TOUCH = 0,
+    SOUND_LETTER = 0,  /* letters appear; rattles on while it is repeated */
+    SOUND_LINE,        /* the end of a line of them */
+    SOUND_TOUCH,
+    SOUND_SCAN,        /* new body or station; only on the info panel */
     SOUND_ROUTE_CLEARED,
     SOUND_ROUTE,       /* new or longer route */
     SOUND_JUMP,        /* fewer jumps left */

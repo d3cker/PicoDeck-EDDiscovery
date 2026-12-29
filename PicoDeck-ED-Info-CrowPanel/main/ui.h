@@ -10,6 +10,9 @@ typedef enum {
     UI_SOUND_JUMP = 0,
     UI_SOUND_ARRIVAL,
     UI_SOUND_DISCOVERY,
+    UI_SOUND_SCAN,
+    UI_SOUND_LETTER,
+    UI_SOUND_LINE,
 } ui_sound_t;
 
 /* The info must stay valid; it may only change between two frames. */

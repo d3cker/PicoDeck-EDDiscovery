@@ -227,6 +227,7 @@ and so are `buttons.c`, `edd_buttons.c`, and `icons.c` from PicoDeck-ED-Keyboard
 | `display.c` | RGB LCD with two frame buffers in PSRAM |
 | `panel_io.c` | GT911 touch, backlight, buzzer, and amplifier over I2C |
 | `sound.c` | sound effects for the buzzer and the speaker |
+| `teletype.c` | rattle of a teletype, only heard on the other firmware |
 | `sound_events.c` | which change of the telemetry makes which sound |
 | `theme.c` | color themes |
 | `gfx.c` | text, rectangles, and icons |

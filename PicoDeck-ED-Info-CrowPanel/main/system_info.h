@@ -11,6 +11,7 @@
 #define MAX_BODIES 200
 #define MAX_BODY_MATERIALS 14
 #define ELEMENT_COUNT 28
+#define MAX_PLACES 48
 
 typedef struct {
     const char *name;
@@ -68,6 +69,24 @@ typedef struct {
     } materials[MAX_BODY_MATERIALS];
 } body_t;
 
+/* Signals that stay where they are, in the order of their importance. */
+typedef enum {
+    PLACE_STATION = 0,
+    PLACE_OTHER,     /* station or installation; a list does not tell which */
+    PLACE_MEGASHIP,
+    PLACE_BEACON,
+    PLACE_CARRIER,
+    PLACE_MINING,
+    PLACE_CONFLICT,
+    PLACE_KIND_COUNT,
+} place_kind_t;
+
+typedef struct {
+    place_kind_t kind;
+    int count;       /* for those that share a name */
+    char name[44];
+} place_t;
+
 typedef struct {
     uint32_t generation; /* changes with every new message */
 
@@ -101,6 +120,15 @@ typedef struct {
 
     /* Text of the last StartJump: name and class of its target */
     char start_text[96];
+    /* Text of the last discovery scan: number of bodies and system */
+    char honk_text[128];
+    /* Signals of the next system: they are reported before the arrival. */
+    char early_signals[700];
+    int signal_count;      /* EDDiscovery leaves out the names if it is high */
+    int place_count;
+    place_t places[MAX_PLACES];
+    uint32_t place_news;   /* counts stations that were found just now */
+    int new_place;         /* the last one of them */
     /* The way to the next system */
     bool jumping;          /* between StartJump and arrival */
     char next_name[48];
@@ -108,6 +136,7 @@ typedef struct {
     int jumps_left;        /* -1 without a route */
 
     uint32_t scan_generation;
+    uint32_t scan_answers; /* lists of bodies received for this system */
     int body_count;
     body_t bodies[MAX_BODIES];
 } system_info_t;
@@ -125,6 +154,8 @@ message_result_t system_info_handle_json(system_info_t *info, const char *json,
 
 /* True if info->jump belongs to the current system. */
 bool system_info_politics(const system_info_t *info);
+/* Bodies that the discovery scan counted, but of which nothing is known. */
+int system_info_missing(const system_info_t *info);
 /* -1 if there is none. */
 int system_info_find_body(const system_info_t *info, int id);
 const body_t *system_info_main_star(const system_info_t *info);

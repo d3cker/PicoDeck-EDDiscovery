@@ -50,7 +50,10 @@ void settings_load(void) {
     if (nvs_get_u8(nvs, "sound_speaker", &value) == ESP_OK)
         g_settings.sound_speaker = value != 0;
     if (nvs_get_u8(nvs, "sound_groups", &value) == ESP_OK)
-        g_settings.sound_groups = value;
+        g_settings.sound_groups = (g_settings.sound_groups & 0xff00u) | value;
+    if (nvs_get_u8(nvs, "sound_groups2", &value) == ESP_OK)
+        g_settings.sound_groups =
+            (g_settings.sound_groups & 0xffu) | (uint16_t)(value << 8);
     if (nvs_get_u8(nvs, "upside_down", &value) == ESP_OK)
         g_settings.upside_down = value != 0;
     if (nvs_get_u8(nvs, "pages", &value) == ESP_OK)
@@ -81,7 +84,11 @@ void settings_save(void) {
         if (error == ESP_OK)
             error = nvs_set_u8(nvs, "sound_speaker", g_settings.sound_speaker);
         if (error == ESP_OK)
-            error = nvs_set_u8(nvs, "sound_groups", g_settings.sound_groups);
+            error = nvs_set_u8(nvs, "sound_groups",
+                               g_settings.sound_groups & 0xffu);
+        if (error == ESP_OK)
+            error = nvs_set_u8(nvs, "sound_groups2",
+                               g_settings.sound_groups >> 8);
         if (error == ESP_OK)
             error = nvs_set_u8(nvs, "upside_down", g_settings.upside_down);
         if (error == ESP_OK)

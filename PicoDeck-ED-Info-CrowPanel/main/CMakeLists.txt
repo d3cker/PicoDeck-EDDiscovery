@@ -13,7 +13,6 @@ idf_component_register(
         messages.c
         no_keyboard.c
         painter.c
-        quips.c
         system_info.c
         ui.c
         # Shared with the other CrowPanel firmware.
@@ -26,6 +25,7 @@ idf_component_register(
         "${panel}/settings.c"
         "${panel}/setup_ui.c"
         "${panel}/sound.c"
+        "${panel}/teletype.c"
         "${panel}/theme.c"
         # Shared with the RP2040 firmware, compiled unmodified.
         "${repo}/common/eddjson_client.c"

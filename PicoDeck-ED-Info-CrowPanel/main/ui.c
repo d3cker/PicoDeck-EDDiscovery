@@ -9,7 +9,6 @@
 #include "fx.h"
 #include "gfx.h"
 #include "painter.h"
-#include "quips.h"
 #include "setup_ui.h"
 
 #define TAB_TOP 428
@@ -17,11 +16,12 @@
 #define WHITE_LIGHT RGB565(255, 255, 255)
 
 #define TOUR_STEP_MS 9000u
-#define TOUR_IDLE_MS 60000u
+#define VISIT_MS 8000u
+#define VISIT_TOUCH_MS 10000u
 #define CALLOUT_MS 3000u
 #define ARRIVAL_MS 11000u
+#define ARRIVAL_READ_MS 4000u
 #define HYPERSPACE_LIMIT_MS 90000u
-#define LETTER_MS 22u
 
 typedef enum {
     TAB_SYSTEM = 0,
@@ -72,7 +72,15 @@ static const globe_t *s_globe;
 static uint32_t s_globe_key;
 static bool s_tour;
 static uint32_t s_tour_next;
+/* A body that was just scanned is shown for a moment. */
+static bool s_visit;
+static uint32_t s_visit_end;
 static int s_first_row;
+/* A station or another signal on top of a tab; ends by itself if just found */
+static int s_place_shown = -1;
+static uint32_t s_place_since;
+static bool s_place_visit;
+static uint32_t s_place_news;
 
 static scene_t s_scene;
 static uint32_t s_scene_since;
@@ -81,9 +89,14 @@ static bool s_jump_dismissed;
 static char s_system[sizeof(((system_info_t *)0)->name)];
 static uint32_t s_system_since;
 static bool s_discovery_played;
+static bool s_arrival_typed; /* all facts are on the screen */
+static uint32_t s_arrival_typed_at;
 
 /* Prepared whenever the scan changes */
 static uint32_t s_scan_generation;
+static char s_known_system[sizeof(((system_info_t *)0)->name)];
+static int s_known_ids[MAX_BODIES]; /* scanned bodies of that system */
+static int s_known_count;
 static int s_main_star = -1;
 static int s_orbit[MAX_BODIES]; /* bodies around the main star, inside first */
 static int s_orbit_count;
@@ -170,31 +183,6 @@ static int pill(int x, int y, const char *text, uint16_t color) {
     return x + width + 8;
 }
 
-/* Breaks lines at spaces and shows only the first letters, like a terminal. */
-static void typed_text(int x, int y, int columns, const char *text,
-                       uint32_t start, uint16_t color) {
-    int letters = (int)(since(start) / LETTER_MS);
-    char line[80];
-    while (*text && letters > 0) {
-        int length = 0, space = 0;
-        while (text[length] && length < columns) {
-            if (text[length] == ' ') space = length;
-            ++length;
-        }
-        if (text[length] && text[length] != ' ' && space) length = space;
-        int shown = length < letters ? length : letters;
-        if (shown > (int)sizeof(line) - 2) shown = sizeof(line) - 2;
-        memcpy(line, text, (size_t)shown);
-        line[shown] = shown < length && (s_now / 120u) % 2u ? '_' : 0;
-        line[shown + 1] = 0;
-        gfx_text(x, y, line, 2, color);
-        letters -= length;
-        text += length;
-        while (*text == ' ') ++text;
-        y += 20;
-    }
-}
-
 static void format_credits(char *text, size_t size, int64_t credits) {
     if (credits >= 10000000)
         snprintf(text, size, "%.1fM", credits / 1e6);
@@ -246,6 +234,82 @@ static int by_rarity(const void *a, const void *b) {
            (s_best_percent[y] < s_best_percent[x]);
 }
 
+static void open_body(int index) {
+    if (index < 0 || index >= s_info->body_count) return;
+    s_detail = index;
+    s_detail_id = s_info->bodies[index].id;
+    s_detail_since = s_now;
+    s_visit = false;
+    s_place_shown = -1;
+}
+
+static void open_place(int index) {
+    if (index < 0 || index >= s_info->place_count) return;
+    s_place_shown = index;
+    s_place_since = s_now;
+    s_place_visit = false;
+    s_detail = -1;
+    s_visit = false;
+}
+
+/* The pilot looks at the map, or did not touch the panel for a while. */
+static bool free_for_visit(void) {
+    if (s_scene != SCENE_PAGES || s_info->jumping || s_tab != TAB_SYSTEM ||
+        s_tour) return false;
+    bool opened = (s_detail >= 0 && !s_visit) ||
+                  (s_place_shown >= 0 && !s_place_visit);
+    return !opened || since(s_last_touch) >= VISIT_TOUCH_MS;
+}
+
+/* Returns the body that was scanned since the last call. -1 if there is none, or
+ * if there are several: a nav beacon reports the whole system at once. Either way
+ * there is a sound for what is new. */
+static int newly_scanned(void) {
+    if (!s_info->scan_answers) return -1;
+    /* What was known before the arrival is not new. */
+    bool first = strcmp(s_known_system, s_info->name) != 0;
+    if (first) {
+        strcpy(s_known_system, s_info->name);
+        s_known_count = 0;
+    }
+    int found = -1, count = 0;
+    for (int i = 0; i < s_info->body_count; ++i) {
+        const body_t *body = &s_info->bodies[i];
+        if (body->kind == BODY_UNKNOWN || body->class_only || body->id < 0)
+            continue;
+        int k = 0;
+        while (k < s_known_count && s_known_ids[k] != body->id) ++k;
+        if (k < s_known_count) continue;
+        if (s_known_count < MAX_BODIES) s_known_ids[s_known_count++] = body->id;
+        /* The game scans the main star by itself on arrival. */
+        if (i == s_main_star) continue;
+        found = i;
+        ++count;
+    }
+    if (first || !count) return -1;
+    s_play(UI_SOUND_SCAN);
+    return count == 1 ? found : -1;
+}
+
+static void visit_new_place(void) {
+    if (s_place_news == s_info->place_news) return;
+    s_place_news = s_info->place_news;
+    s_play(UI_SOUND_SCAN);
+    if (!free_for_visit()) return;
+    open_place(s_info->new_place);
+    s_place_visit = true;
+}
+
+/* Shows it for a moment, unless the pilot is busy with something else. */
+static void visit_new_body(void) {
+    int index = newly_scanned();
+    if (index < 0 || !free_for_visit()) return;
+    open_body(index);
+    s_show_materials = false;
+    s_visit = true;
+    s_visit_end = s_now + VISIT_MS;
+}
+
 static void scan_changed(void) {
     s_main_star = -1;
     s_orbit_count = s_element_count = s_value_count = 0;
@@ -295,7 +359,7 @@ static void scan_changed(void) {
     }
 
     if (s_detail >= 0) s_detail = system_info_find_body(s_info, s_detail_id);
-    if (s_first_row >= s_info->body_count) s_first_row = 0;
+    visit_new_body();
 }
 
 /* ---- Globe -------------------------------------------------------------- */
@@ -434,7 +498,9 @@ static bool is_giant(const body_t *body) {
 
 static int orbit_width(int index) {
     int count = s_orbit_count < 4 ? 4 : s_orbit_count;
-    return 84 + (index + 1) * 292 / count;
+    /* Leaves room for the circle of bodies that are not scanned */
+    int room = system_info_missing(s_info) ? 262 : 292;
+    return 84 + (index + 1) * room / count;
 }
 
 static int orbit_height(int width) { return width * 29 / 100; }
@@ -518,6 +584,9 @@ static void draw_callout(int i) {
     if (left < 6 || left + width > LCD_WIDTH - 6) {
         left = left < 6 ? 6 : LCD_WIDTH - 6 - width;
         top = y < MAP_Y ? y - 64 : y + 22;
+        /* Not on the texts above and below the map */
+        if (top < (left < 220 ? 154 : 118)) top = y + 22;
+        else if (top + 42 > 352) top = y - 64;
     }
     if (hidden(top, top + 42)) return;
     fx_shade(left, top, width, 42, 26);
@@ -526,8 +595,82 @@ static void draw_callout(int i) {
     gfx_text(left + 8, top + 23, body->type, 2, COLOR_DETAIL);
 }
 
+/* Bodies that were only counted. Nobody knows where they are, so they share a
+ * dotted circle outside of all orbits and light up as the beam passes. */
+static void draw_contacts(void) {
+    int count = system_info_missing(s_info);
+    if (!count) return;
+    if (count > 40) count = 40;
+    const int width = 384, height = 108;
+    if (hidden(MAP_Y - height - 8, MAP_Y + height + 9)) return;
+    int beam = (int)(s_now / 5u) & 1023;
+    for (int i = 0; i < 64; ++i)
+        fx_ball(MAP_X + width * fx_cos(i * 16) / 1024,
+                MAP_Y + height * fx_sin(i * 16) / 1024, 1,
+                fx_mix(COLOR_BLACK, COLOR_ACCENT, 12), true);
+    for (int i = 0; i < 24; ++i)
+        fx_line(MAP_X, MAP_Y, MAP_X + width * fx_cos(beam - i * 3) / 1024,
+                MAP_Y + height * fx_sin(beam - i * 3) / 1024, COLOR_ACCENT,
+                (unsigned)(8 - i / 3));
+    for (int i = 0; i < count; ++i) {
+        int angle = 100 + i * 1024 / count;
+        int behind = (beam - angle) & 1023;
+        unsigned light = behind < 640 ? 32u - (unsigned)behind / 32u : 12u;
+        int x = MAP_X + width * fx_cos(angle) / 1024;
+        int y = MAP_Y + height * fx_sin(angle) / 1024;
+        gfx_text(x - 5, y - 7, "?", 2, fx_mix(COLOR_BLACK, COLOR_DETAIL, light));
+    }
+}
+
+static const struct {
+    const char *name;
+    const char *many; /* these are only counted on the map */
+} PLACE_KINDS[PLACE_KIND_COUNT] = {
+    [PLACE_STATION] = {"STATION", NULL},
+    [PLACE_OTHER] = {"STATION OR INSTALLATION", NULL},
+    [PLACE_MEGASHIP] = {"MEGASHIP", NULL},
+    [PLACE_BEACON] = {"BEACON", NULL},
+    [PLACE_CARRIER] = {"CARRIER", "CARRIERS"},
+    [PLACE_MINING] = {"MINING SITE", "MINING SITES"},
+    [PLACE_CONFLICT] = {"CONFLICT ZONE", "CONFLICT ZONES"},
+};
+
+/* The most important ones first; -1 after the last one. */
+static int place_in_order(int number) {
+    for (int kind = 0; kind < PLACE_KIND_COUNT; ++kind)
+        for (int i = 0; i < s_info->place_count; ++i)
+            if ((int)s_info->places[i].kind == kind && number-- == 0) return i;
+    return -1;
+}
+
+/* "EDEN CITY, NAV BEACON, 4 CARRIERS" */
+static void list_places(char *text, size_t capacity) {
+    size_t length = 0;
+    int counts[PLACE_KIND_COUNT] = {0};
+    text[0] = 0;
+    for (int n = 0, i; (i = place_in_order(n)) >= 0; ++n) {
+        const place_t *place = &s_info->places[i];
+        counts[place->kind] += place->count;
+        if (PLACE_KINDS[place->kind].many || length + 60 > capacity) continue;
+        length += (size_t)snprintf(text + length, capacity - length, "%s%s",
+                                   length ? ", " : "", place->name);
+    }
+    for (int kind = 0; kind < PLACE_KIND_COUNT; ++kind) {
+        if (!PLACE_KINDS[kind].many || !counts[kind] || length + 60 > capacity)
+            continue;
+        length += (size_t)snprintf(text + length, capacity - length, "%s%d %s",
+                                   length ? ", " : "", counts[kind],
+                                   counts[kind] == 1 ? PLACE_KINDS[kind].name
+                                                     : PLACE_KINDS[kind].many);
+    }
+    if (!length)
+        snprintf(text, capacity, "%d FOUND, EDDISCOVERY DOES NOT NAME THEM",
+                 s_info->signal_count);
+}
+
 static void draw_system(void) {
     fx_starfield(s_now, TAB_TOP);
+    draw_contacts();
     /* More lines than this would only be a gray area. */
     int lines = s_orbit_count > 30 ? 0 : s_orbit_count;
     for (int k = 0; k < lines; ++k) {
@@ -564,14 +707,19 @@ static void draw_system(void) {
         const body_t *star = s_main_star >= 0 ? &s_info->bodies[s_main_star] : NULL;
         int known = s_info->body_count;
         int total = s_info->expected_bodies > known ? s_info->expected_bodies : known;
-        if (star && !s_scanned)
+        if (star && !s_scanned && s_info->expected_bodies)
+            snprintf(line, sizeof(line), "CLASS %s STAR  %d BODIES FOUND  NONE SCANNED",
+                     star->star_class, total);
+        else if (star && !s_scanned)
             snprintf(line, sizeof(line), "CLASS %s STAR  NOTHING SCANNED YET",
                      star->star_class);
         else if (star)
             snprintf(line, sizeof(line), "CLASS %s STAR  %d OF %d BODIES  %d LANDABLE",
                      star->star_class, s_scanned, total, s_landable);
         else
-            snprintf(line, sizeof(line), "NO SCAN DATA YET");
+            snprintf(line, sizeof(line), s_info->expected_bodies
+                                             ? "%d BODIES FOUND  NONE SCANNED"
+                                             : "NO SCAN DATA YET", total);
         gfx_text(16, 104, line, 2, COLOR_DETAIL);
         button(&BUTTON_TOUR, "TOUR", s_info->body_count ? COLOR_ACCENT : COLOR_MUTED,
                false);
@@ -580,8 +728,17 @@ static void draw_system(void) {
     }
     if (hidden(352, TAB_TOP)) return;
     fx_shade(0, 352, LCD_WIDTH, TAB_TOP - 352, 20);
-    typed_text(16, 356, 64, quip_for_system(s_info), s_system_since,
-               COLOR_ACCENT);
+    if (hidden(356, 376)) {
+        /* Not in this strip */
+    } else if (s_info->place_count || s_info->signal_count) {
+        static char places[1024];
+        list_places(places, sizeof(places));
+        gfx_text(16, 358, "SIGNALS", 2, COLOR_MUTED);
+        value_scroll(112, 358, 672, places, COLOR_DETAIL);
+    } else if (!s_scanned && s_info->expected_bodies != 1)
+        gfx_text(16, 358, s_info->expected_bodies
+                              ? "SCAN THEM WITH THE FSS SCANNER OR A NAV BEACON"
+                              : "HONK TO COUNT THE BODIES", 2, COLOR_MUTED);
     char value[16];
     format_credits(value, sizeof(value), s_value_total);
     strcat(value, " CR");
@@ -592,13 +749,6 @@ static void draw_system(void) {
 }
 
 /* ---- One body ----------------------------------------------------------- */
-
-static void open_body(int index) {
-    if (index < 0 || index >= s_info->body_count) return;
-    s_detail = index;
-    s_detail_id = s_info->bodies[index].id;
-    s_detail_since = s_now;
-}
 
 static void draw_facts(const body_t *body) {
     struct {
@@ -613,7 +763,8 @@ static void draw_facts(const body_t *body) {
     char text[24];
     if (body->class_only) {
         FACT("CLASS", "%s", body->star_class);
-        FACT("FUEL SCOOP", "%s", star_class_scoopable(body->star_class) ? "YES" : "NO");
+        FACT("FUEL SCOOP", "%s", body->star_class[0] == '?' ? "-"
+             : star_class_scoopable(body->star_class) ? "YES" : "NO");
     } else if (body->kind == BODY_STAR) {
         FACT("CLASS", "%s %s", body->star_class, body->luminosity);
         FACT("TEMPERATURE", "%.0f K", body->temperature);
@@ -710,7 +861,7 @@ static void draw_material_bars(const body_t *body) {
 static void draw_body(void) {
     const body_t *body = &s_info->bodies[s_detail];
     fx_starfield(s_now, TAB_TOP);
-    draw_globe(body, 178, 216, 120);
+    draw_globe(body, 178, 240, 120);
     if (!hidden(60, 122)) {
         /* The short name of a planet is just a number. */
         char name[sizeof(s_info->name) + sizeof(body->name)];
@@ -723,9 +874,6 @@ static void draw_body(void) {
     }
     if (s_show_materials) draw_material_bars(body);
     else draw_facts(body);
-    if (!hidden(362, TAB_TOP))
-        typed_text(16, 364, 28, quip_for_body(body), s_detail_since,
-                   COLOR_ACCENT);
     button(&BUTTON_PREVIOUS, "PREV", COLOR_ACCENT, false);
     button(&BUTTON_VIEW, s_show_materials ? "FACTS" : "MATS", COLOR_ACCENT, false);
     button(&BUTTON_NEXT, s_tour ? "STOP" : "NEXT", s_tour ? COLOR_DETAIL : COLOR_ACCENT,
@@ -744,8 +892,38 @@ static void draw_body(void) {
 #define ROW_HEIGHT 52
 #define ROWS 7
 
+static void draw_place_row(const place_t *place, int y) {
+    gfx_rect(12, y, 700, ROW_HEIGHT - 6, COLOR_PANEL);
+    int cx = 38, cy = y + 23;
+    for (int side = -1; side <= 1; side += 2) {
+        fx_line(cx - 13, cy, cx, cy + side * 13, COLOR_DETAIL, 32);
+        fx_line(cx, cy + side * 13, cx + 13, cy, COLOR_DETAIL, 32);
+        fx_line(cx - 13, cy, cx, cy + side * 5, COLOR_DETAIL, 18);
+        fx_line(cx, cy + side * 5, cx + 13, cy, COLOR_DETAIL, 18);
+    }
+    text_fit(66, y + 5, 520, place->name, 3, COLOR_WHITE);
+    gfx_text(66, y + 29, PLACE_KINDS[place->kind].name, 2, COLOR_DETAIL);
+    if (place->count > 1) {
+        char text[16];
+        snprintf(text, sizeof(text), "X %d", place->count);
+        gfx_text(620, y + 14, text, 3, COLOR_WHITE);
+    }
+}
+
+/* Bodies, then signals, then a note about what is not scanned */
+static int row_count(void) {
+    return s_info->body_count + s_info->place_count +
+           (system_info_missing(s_info) ? 1 : 0);
+}
+
 static void draw_bodies(void) {
     fx_starfield(s_now, TAB_TOP);
+    for (int row = 0; row < ROWS; ++row) {
+        int y = ROW_TOP + row * ROW_HEIGHT;
+        int i = place_in_order(s_first_row + row - s_info->body_count);
+        if (s_first_row + row >= s_info->body_count && i >= 0 &&
+            !hidden(y, y + ROW_HEIGHT)) draw_place_row(&s_info->places[i], y);
+    }
     for (int row = 0; row < ROWS; ++row) {
         int i = s_first_row + row, y = ROW_TOP + row * ROW_HEIGHT;
         if (i >= s_info->body_count || hidden(y, y + ROW_HEIGHT)) continue;
@@ -762,8 +940,7 @@ static void draw_bodies(void) {
             if (body->look.ring_outer > 0)
                 fx_ellipse(cx, cy, 22, 6, body->color, 28, 1);
         }
-        gfx_text_clipped(66 + indent, y + 5, body->name, 3, COLOR_WHITE,
-                         66 + indent, 330 - indent, false);
+        text_fit(66 + indent, y + 5, 330 - indent, body->name, 3, COLOR_WHITE);
         gfx_text_clipped(66 + indent, y + 29, body->type, 2, COLOR_DETAIL,
                          66 + indent, 330 - indent, false);
         char text[24];
@@ -773,7 +950,8 @@ static void draw_bodies(void) {
             snprintf(text, sizeof(text), "%.2f G", body->gravity);
             gfx_text(410, y + 27, text, 2, COLOR_WHITE);
         } else if (body->kind == BODY_STAR) {
-            gfx_text(410, y + 27, star_class_scoopable(body->star_class)
+            gfx_text(410, y + 27, body->star_class[0] == '?' ? "-"
+                                  : star_class_scoopable(body->star_class)
                                       ? "SCOOP" : "NO FUEL", 2, COLOR_WHITE);
         }
         int x = 536;
@@ -782,7 +960,17 @@ static void draw_bodies(void) {
         if (body->mapped) x = pill(x, y + 11, "MAP", COLOR_GOOD);
         else if (body->biological) x = pill(x, y + 11, "LIFE", COLOR_GOOD);
     }
-    bool more = s_first_row + ROWS < s_info->body_count;
+    int missing = system_info_missing(s_info);
+    int free_row = s_info->body_count + s_info->place_count - s_first_row;
+    if (missing && free_row >= 0 && free_row < ROWS) {
+        char text[48];
+        int y = ROW_TOP + free_row * ROW_HEIGHT;
+        snprintf(text, sizeof(text), "%d MORE FOUND, NOT SCANNED YET", missing);
+        gfx_text(16, y + 5, text, 2, COLOR_DETAIL);
+        gfx_text(16, y + 25, "SCAN THEM WITH THE FSS SCANNER OR A NAV BEACON", 2,
+                 COLOR_MUTED);
+    }
+    bool more = s_first_row + ROWS < row_count();
     button(&BUTTON_UP, "UP", s_first_row ? COLOR_ACCENT : COLOR_MUTED, false);
     button(&BUTTON_DOWN, "DN", more ? COLOR_ACCENT : COLOR_MUTED, false);
 }
@@ -821,7 +1009,9 @@ static void draw_materials(void) {
 /* ---- FORCES ------------------------------------------------------------- */
 
 /* A turning wire figure; each superpower has its own. */
-static void draw_hologram(int cx, int cy, int size) {
+typedef enum { SOLID_TETRA, SOLID_CUBE, SOLID_OCTA, SOLID_CUBOCTA } solid_t;
+
+static void draw_solid(solid_t solid, int cx, int cy, int size) {
     static const int8_t tetra[] = {1, 1, 1, 1, -1, -1, -1, 1, -1, -1, -1, 1};
     static const int8_t cube[] = {1, 1, 1, 1, 1, -1, 1, -1, 1, 1, -1, -1,
                                   -1, 1, 1, -1, 1, -1, -1, -1, 1, -1, -1, -1};
@@ -833,11 +1023,11 @@ static void draw_hologram(int cx, int cy, int size) {
                                      0, 1, 1, 0, 1, -1, 0, -1, 1, 0, -1, -1};
     const int8_t *points = tetra;
     int count = 4, edge = 8, scale = 640; /* edge: square of its length */
-    if (!strcmp(s_info->allegiance, "Federation"))
+    if (solid == SOLID_CUBE)
         points = cube, count = 8, edge = 4, scale = 620;
-    else if (!strcmp(s_info->allegiance, "Empire"))
+    else if (solid == SOLID_OCTA)
         points = octa, count = 6, edge = 8, scale = 520;
-    else if (!strcmp(s_info->allegiance, "Alliance"))
+    else if (solid == SOLID_CUBOCTA)
         points = cubocta, count = 12, edge = 2, scale = 760;
     int a = (int)(s_now / 14u), b = (int)(s_now / 23u);
     int sa = fx_sin(a), ca = fx_cos(a), sb = fx_sin(b), cb = fx_cos(b);
@@ -946,7 +1136,11 @@ static void rival_names(char *names, size_t size) {
 
 static void draw_forces(void) {
     fx_starfield(s_now, TAB_TOP);
-    draw_hologram(150, 166, 82);
+    const char *side = s_info->allegiance;
+    draw_solid(!strcmp(side, "Federation") ? SOLID_CUBE
+               : !strcmp(side, "Empire")   ? SOLID_OCTA
+               : !strcmp(side, "Alliance") ? SOLID_CUBOCTA : SOLID_TETRA,
+               150, 166, 82);
     if (!hidden(286, 312))
         gfx_text_centered(20, 288, 260,
                           s_info->allegiance[0] ? s_info->allegiance : "NOBODY", 3,
@@ -978,6 +1172,36 @@ static void draw_forces(void) {
             value_scroll(20, 404, 764, line, COLOR_DETAIL);
         }
     }
+}
+
+/* ---- Station or another signal ------------------------------------------ */
+
+static void draw_place(void) {
+    const place_t *place = &s_info->places[s_place_shown];
+    const int cx = LCD_WIDTH / 2, cy = 178;
+    fx_starfield(s_now, TAB_TOP);
+    /* Radio waves */
+    if (!hidden(CONTENT_TOP, 340)) {
+        for (int i = 0; i < 3; ++i) {
+            int phase = (int)((since(s_place_since) + (unsigned)i * 900u) % 2700u);
+            int radius = 90 + phase * 200 / 2700;
+            fx_ellipse(cx, cy, radius, radius * 45 / 100, COLOR_DETAIL,
+                       (unsigned)(20 - phase * 20 / 2700), 1);
+        }
+        draw_solid(place->kind <= PLACE_OTHER ? SOLID_CUBOCTA : SOLID_OCTA, cx, cy,
+                   104);
+    }
+    if (hidden(330, TAB_TOP)) return;
+    int scale = 6;
+    while (scale > 2 && gfx_text_width(place->name, scale) > LCD_WIDTH - 32) --scale;
+    gfx_text_centered(0, 338, LCD_WIDTH, place->name, scale, COLOR_WHITE);
+    char line[48];
+    if (place->count > 1)
+        snprintf(line, sizeof(line), "%s X %d", PLACE_KINDS[place->kind].name,
+                 place->count);
+    else
+        strcpy(line, PLACE_KINDS[place->kind].name);
+    gfx_text_centered(0, 394, LCD_WIDTH, line, 3, COLOR_DETAIL);
 }
 
 /* ---- VALUE -------------------------------------------------------------- */
@@ -1034,6 +1258,7 @@ static void draw_value(void) {
 static void start_scene(scene_t scene) {
     s_scene = scene;
     s_scene_since = s_now;
+    s_arrival_typed = false;
 }
 
 static void draw_hyperspace(void) {
@@ -1058,7 +1283,7 @@ static void draw_hyperspace(void) {
     if (star_class[0])
         snprintf(line, sizeof(line), "CLASS %s STAR, %s", star_class,
                  star_class_look(star_class) == GLOBE_BLACK_HOLE
-                     ? "KEEP YOUR DISTANCE"
+                     ? "BLACK HOLE"
                      : star_class_scoopable(star_class) ? "FUEL SCOOP READY"
                                                         : "NO FUEL THERE");
     if (s_info->jumps_left > 0) {
@@ -1071,6 +1296,103 @@ static void draw_hyperspace(void) {
 
 static const body_t *arrival_star(void) {
     return s_main_star >= 0 ? &s_info->bodies[s_main_star] : NULL;
+}
+
+/* Everything is typed as by a teletype: the name, then the facts, each with its
+ * label. The sounds follow the letters. */
+#define ARRIVAL_LINES 6
+#define TYPE_START_MS 500u
+#define TYPE_NAME_MS 24u
+#define TYPE_FACT_MS 18u
+#define TYPE_WORD_MS 110u  /* between words, long enough to be heard */
+#define TYPE_RETURN_MS 230u
+
+typedef struct {
+    const char *label;
+    char value[48];
+    int typed; /* letters of label and value that are visible */
+} arrival_line_t;
+
+typedef struct {
+    arrival_line_t lines[ARRIVAL_LINES];
+    int letters;    /* visible in all lines */
+    int complete;   /* number of complete lines */
+    char last;      /* the letter that was typed last */
+} arrival_t;
+
+static void arrival_text(arrival_t *arrival) {
+    const body_t *star = arrival_star();
+    arrival_line_t *line = arrival->lines;
+    memset(arrival, 0, sizeof(*arrival));
+#define LINE(name, ...) \
+    (line->label = (name), \
+     snprintf(line->value, sizeof(line->value), __VA_ARGS__), ++line)
+    LINE("", "%s", s_info->name);
+    if (star) LINE("STAR", "CLASS %s", star->star_class);
+    else LINE("STAR", "-");
+    int total = s_info->expected_bodies > s_info->body_count
+                    ? s_info->expected_bodies : s_info->body_count;
+    if (s_info->expected_bodies || s_scanned > 1) LINE("BODIES", "%d", total);
+    else LINE("BODIES", "HONK TO COUNT");
+    LINE("ALLEGIANCE", "%s", s_info->allegiance[0] ? s_info->allegiance : "NONE");
+    LINE("SECURITY", "%s", s_info->security[0] ? s_info->security : "NONE");
+    if (s_info->visits <= 1) LINE("YOU WERE HERE", "FIRST TIME");
+    else LINE("YOU WERE HERE", "%d VISITS", s_info->visits);
+#undef LINE
+
+    uint32_t time = since(s_scene_since), at = TYPE_START_MS;
+    for (int i = 0; i < ARRIVAL_LINES && time >= at; ++i) {
+        line = &arrival->lines[i];
+        uint32_t step = i ? TYPE_FACT_MS : TYPE_NAME_MS;
+        int label = (int)strlen(line->label);
+        int length = label + (int)strlen(line->value);
+        for (; line->typed < length; ++line->typed) {
+            char letter = line->typed < label ? line->label[line->typed]
+                                              : line->value[line->typed - label];
+            at += letter == ' ' || (label && line->typed == label) ? TYPE_WORD_MS
+                                                                   : step;
+            if (at > time) break;
+        }
+        arrival->letters += line->typed;
+        if (line->typed)
+            arrival->last = line->typed > label
+                                ? line->value[line->typed - label - 1]
+                                : line->label[line->typed - 1];
+        if (line->typed < length) break;
+        ++arrival->complete;
+        at += TYPE_RETURN_MS;
+    }
+}
+
+/* Sounds for what was typed since the last frame */
+static void arrival_sounds(void) {
+    static uint32_t scene;
+    static int letters, complete;
+    arrival_t now;
+    arrival_text(&now);
+    if (scene != s_scene_since) {
+        scene = s_scene_since;
+        letters = complete = 0;
+        s_arrival_typed = false;
+    }
+    if (now.complete > complete) s_play(UI_SOUND_LINE);
+    else if (now.letters > letters && now.last != ' ') s_play(UI_SOUND_LETTER);
+    letters = now.letters;
+    complete = now.complete;
+    if (complete == ARRIVAL_LINES && !s_arrival_typed) {
+        s_arrival_typed = true;
+        s_arrival_typed_at = s_now;
+    }
+}
+
+/* Text with a print head behind it while it is being typed */
+static void typed_text(int x, int y, const char *text, int typed, int scale,
+                       uint16_t color) {
+    char part[48];
+    snprintf(part, sizeof(part), "%.*s", typed, text);
+    gfx_text(x, y, part, scale, color);
+    if (typed < (int)strlen(text))
+        gfx_rect(x + typed * 6 * scale, y, 5 * scale, 7 * scale, COLOR_ACCENT);
 }
 
 static void draw_arrival(void) {
@@ -1086,49 +1408,31 @@ static void draw_arrival(void) {
             fx_glow(580, 236, size, star->color, 32);
         }
     }
-    if (!hidden(40, 110)) {
-        gfx_text(24, 40, "ARRIVED IN", 2, COLOR_MUTED);
-        int scale = 6;
-        while (scale > 3 && gfx_text_width(s_info->name, scale) > 500) --scale;
-        char name[sizeof(s_info->name)];
-        int letters = time < 500 ? 0 : (int)((time - 500) / 60u);
-        snprintf(name, sizeof(name), "%.*s", letters, s_info->name);
-        gfx_text(24, 62, name, scale, COLOR_WHITE);
+    arrival_t arrival;
+    arrival_text(&arrival);
+    for (int i = 0; i < ARRIVAL_LINES; ++i) {
+        const arrival_line_t *line = &arrival.lines[i];
+        int y = i ? 80 + i * 50 : 40, label = (int)strlen(line->label);
+        if (hidden(y, y + 70)) continue;
+        int scale = i ? 3 : 6, width = i ? 340 : 500;
+        while (scale > 2 && gfx_text_width(line->value, scale) > width) --scale;
+        uint16_t color = i == 1 ? COLOR_DETAIL : COLOR_WHITE;
+        if (!i) gfx_text(24, y, "ARRIVED IN", 2, COLOR_MUTED);
+        if (i > arrival.complete) break;
+        if (line->typed < label) {
+            typed_text(24, y, line->label, line->typed, 2, COLOR_MUTED);
+            continue;
+        }
+        if (i) gfx_text(24, y, line->label, 2, COLOR_MUTED);
+        typed_text(24, i ? y + 18 : 62, line->value, line->typed - label, scale,
+                   color);
     }
-    char star_text[32] = "-", bodies[32], visits[32];
-    if (star) snprintf(star_text, sizeof(star_text), "CLASS %s", star->star_class);
-    int total = s_info->expected_bodies > s_info->body_count
-                    ? s_info->expected_bodies : s_info->body_count;
-    snprintf(bodies, sizeof(bodies), "%d", total);
-    if (s_info->visits <= 1) strcpy(visits, "FIRST TIME");
-    else snprintf(visits, sizeof(visits), "%d VISITS", s_info->visits);
-    const struct {
-        const char *label, *value;
-    } facts[] = {
-        {"STAR", star_text},
-        {"BODIES", s_info->expected_bodies || s_scanned > 1 ? bodies
-                                                            : "HONK TO COUNT"},
-        {"ALLEGIANCE", s_info->allegiance[0] ? s_info->allegiance : "NONE"},
-        {"SECURITY", s_info->security[0] ? s_info->security : "NONE"},
-        {"YOU WERE HERE", visits},
-    };
-    for (int i = 0; i < 5; ++i) {
-        uint32_t start = 1700u + (uint32_t)i * 350u;
-        if (time < start) break;
-        /* Slides in from the left */
-        int x = 24 - (int)(time - start < 200 ? (200 - (time - start)) / 4u : 0);
-        label_value(x, 130 + i * 50, 340, facts[i].label, facts[i].value,
-                    i == 0 ? COLOR_DETAIL : COLOR_WHITE);
-    }
-    if (star && star->undiscovered && time > 2500) {
+    if (star && star->undiscovered && s_arrival_typed) {
         if (!hidden(388, 432) && (time / 350u) % 3u) {
             fx_shade(0, 388, LCD_WIDTH, 44, 20);
             gfx_text_centered(0, 393, LCD_WIDTH, "FIRST DISCOVERY!", 5, COLOR_GOOD);
         }
     }
-    if (time > 3600 && !hidden(444, 470))
-        typed_text(24, 446, 62, quip_for_system(s_info), s_scene_since + 3600,
-                   COLOR_ACCENT);
     /* Flash of the exit */
     if (time < 480) {
         unsigned light = 32u - time * 32u / 480u;
@@ -1157,11 +1461,13 @@ void ui_show_setup(void) { s_tab = TAB_SETUP; }
 
 void ui_set_hyperspace(bool active) { s_hyperspace_flag = active; }
 
-static void stop_tour(void) { s_tour = false; }
+/* Also keeps a new body on the screen that the pilot wants to look at. */
+static void stop_tour(void) { s_tour = s_visit = false; }
 
 static void start_tour(void) {
     if (!s_info->body_count) return;
     s_tour = true;
+    s_visit = false;
     s_show_materials = false;
     s_tour_next = s_now + TOUR_STEP_MS;
     open_body(s_main_star >= 0 ? s_main_star : 0);
@@ -1230,13 +1536,17 @@ void ui_touch(int x, int y) {
         int tab = x / (LCD_WIDTH / TAB_COUNT);
         if (tab >= TAB_COUNT) return;
         stop_tour();
-        s_detail = -1;
+        s_detail = s_place_shown = -1;
         s_tab = (tab_t)tab;
         s_detail_since = s_now; /* lets the bars grow */
         return;
     }
     if (s_tab == TAB_SETUP) {
         setup_ui_touch_page(x, y);
+        return;
+    }
+    if (s_place_shown >= 0) {
+        s_place_shown = -1;
         return;
     }
     if (s_detail >= 0) {
@@ -1251,9 +1561,11 @@ void ui_touch(int x, int y) {
         if (inside(&BUTTON_UP, x, y)) {
             s_first_row = s_first_row > ROWS ? s_first_row - ROWS : 0;
         } else if (inside(&BUTTON_DOWN, x, y)) {
-            if (s_first_row + ROWS < s_info->body_count) s_first_row += ROWS;
+            if (s_first_row + ROWS < row_count()) s_first_row += ROWS;
         } else if (y >= ROW_TOP && (y - ROW_TOP) / ROW_HEIGHT < ROWS) {
-            open_body(s_first_row + (y - ROW_TOP) / ROW_HEIGHT);
+            int row = s_first_row + (y - ROW_TOP) / ROW_HEIGHT;
+            if (row < s_info->body_count) open_body(row);
+            else open_place(place_in_order(row - s_info->body_count));
         }
         break;
     case TAB_MATERIALS: {
@@ -1282,7 +1594,7 @@ static void prepare_scene(void) {
     if (s_info->name[0] && strcmp(s_system, s_info->name)) {
         strcpy(s_system, s_info->name);
         s_system_since = s_now;
-        s_detail = -1;
+        s_detail = s_place_shown = -1;
         s_first_row = 0;
         s_discovery_played = false;
         stop_tour();
@@ -1308,14 +1620,15 @@ static void prepare_scene(void) {
         s_jump_dismissed = true;
         start_scene(SCENE_PAGES);
     }
-    if (s_scene == SCENE_ARRIVAL && time > ARRIVAL_MS) {
+    if (s_scene == SCENE_ARRIVAL && s_arrival_typed && time > ARRIVAL_MS &&
+        since(s_arrival_typed_at) > ARRIVAL_READ_MS) {
         start_scene(SCENE_PAGES);
-        s_last_touch = s_now;
     }
 
     const body_t *star = s_main_star >= 0 ? &s_info->bodies[s_main_star] : NULL;
     if (star && star->undiscovered && !s_discovery_played &&
-        since(s_system_since) > 2500) {
+        (s_scene == SCENE_ARRIVAL ? s_arrival_typed
+                                  : since(s_system_since) > 2500)) {
         s_discovery_played = true;
         s_play(UI_SOUND_DISCOVERY);
     }
@@ -1323,16 +1636,22 @@ static void prepare_scene(void) {
 
 void ui_prepare(uint64_t now_ms) {
     s_now = (uint32_t)now_ms;
+    if (s_place_shown >= s_info->place_count) s_place_shown = -1;
     if (s_scan_generation != s_info->scan_generation) {
         s_scan_generation = s_info->scan_generation;
         scan_changed();
     }
+    if (s_first_row && s_first_row >= row_count()) s_first_row = 0;
     prepare_scene();
+    visit_new_place();
+    if (s_place_shown >= 0 && s_place_visit && since(s_place_since) >= VISIT_MS)
+        s_place_shown = -1;
 
     if (s_scene == SCENE_ARRIVAL) {
         const body_t *star = arrival_star();
         if (star) want_globe(star, 140);
         else s_globe = NULL;
+        arrival_sounds();
         return;
     }
     if (s_scene != SCENE_PAGES || s_tab == TAB_SETUP) return;
@@ -1345,11 +1664,10 @@ void ui_prepare(uint64_t now_ms) {
         } else {
             s_tour = false;
             s_detail = -1;
-            s_last_touch = s_now;
         }
-    } else if (!s_tour && s_tab == TAB_SYSTEM && s_detail < 0 &&
-               s_scanned > 1 && since(s_last_touch) > TOUR_IDLE_MS) {
-        start_tour();
+    } else if (s_visit && (int32_t)(s_now - s_visit_end) >= 0) {
+        s_visit = false;
+        s_detail = -1;
     }
     if (s_detail >= 0) want_globe(&s_info->bodies[s_detail], 120);
     else if (s_tab == TAB_SYSTEM) place_bodies();
@@ -1374,6 +1692,8 @@ void ui_draw(void *context) {
     } else if (!s_info->name[0]) {
         fx_starfield(s_now, TAB_TOP);
         waiting("WAITING FOR EDDISCOVERY", "START IT AND ITS WEB SERVER ON THE PC");
+    } else if (s_place_shown >= 0) {
+        draw_place();
     } else if (s_detail >= 0) {
         draw_body();
     } else {

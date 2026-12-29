@@ -34,6 +34,9 @@ static void play(ui_sound_t sound) {
         [UI_SOUND_JUMP] = SOUND_JUMP,
         [UI_SOUND_ARRIVAL] = SOUND_ROUTE,
         [UI_SOUND_DISCOVERY] = SOUND_ARRIVED,
+        [UI_SOUND_SCAN] = SOUND_SCAN,
+        [UI_SOUND_LETTER] = SOUND_LETTER,
+        [UI_SOUND_LINE] = SOUND_LINE,
     };
     sound_play(sounds[sound]);
 }

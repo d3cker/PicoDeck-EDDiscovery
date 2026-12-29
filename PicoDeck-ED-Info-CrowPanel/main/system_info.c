@@ -338,16 +338,28 @@ static void shorten_name(char *name, size_t capacity, const char *system) {
 
 /* Before the scan arrives, the target of the jump tells the class. */
 static void add_known_star(system_info_t *info) {
-    if (!info->star_class[0] || info->body_count >= MAX_BODIES ||
-        system_info_main_star(info)) return;
-    body_t *body = &info->bodies[info->body_count++];
+    const char *star_class = info->star_class[0] ? info->star_class : "?";
+    const body_t *star = system_info_main_star(info);
+    if (star && (!star->class_only || star_class[0] == '?')) return;
+    /* EDDiscovery may list it already, without a scan. */
+    int index = 0;
+    while (index < info->body_count &&
+           strcmp(info->bodies[index].name, info->name) &&
+           strcmp(info->bodies[index].name, "A")) ++index;
+    if (index >= MAX_BODIES ||
+        (index == info->body_count && star_class[0] == '?')) return;
+    int id = index < info->body_count ? info->bodies[index].id : -1;
+    if (index == info->body_count) ++info->body_count;
+    body_t *body = &info->bodies[index];
     memset(body, 0, sizeof(*body));
     body->kind = BODY_STAR;
     body->class_only = true;
-    body->id = body->parent_id = -1;
+    body->id = id;
+    body->parent_id = -1;
     strlcpy(body->name, info->name, sizeof(body->name));
-    snprintf(body->type, sizeof(body->type), "%s class star", info->star_class);
-    strcpy(body->star_class, info->star_class);
+    if (star_class[0] == '?') strcpy(body->type, "Star, class unknown");
+    else snprintf(body->type, sizeof(body->type), "%s class star", star_class);
+    strcpy(body->star_class, star_class);
     choose_look(body, info->name);
 }
 
@@ -403,14 +415,166 @@ static bool parse_scan_data(system_info_t *info, json_t *json) {
     info->body_count = count;
     add_known_star(info);
     ++info->scan_generation;
+    ++info->scan_answers;
     return true;
 }
 
 /* ---- Other messages ----------------------------------------------------- */
 
+/* Finds the number of bodies in "Progress: 100,0%, Bodies: 12, Others: 3". It
+ * is the second number in every language. */
+static int second_number(const char *text) {
+    for (int numbers = 0; *text; ++text) {
+        if (!isdigit((unsigned char)*text)) continue;
+        int value = atoi(text);
+        if (++numbers == 2) return value;
+        while (isdigit((unsigned char)text[1]) ||
+               ((text[1] == '.' || text[1] == ',') &&
+                isdigit((unsigned char)text[2]))) ++text;
+    }
+    return 0;
+}
+
+static bool ends_with(const char *text, const char *end) {
+    size_t length = strlen(text), size = strlen(end);
+    return size && length >= size && !strcmp(text + length - size, end);
+}
+
+/* The scan only counts: the game names bodies when they are scanned. */
+static void count_bodies(system_info_t *info) {
+    info->expected_bodies = ends_with(info->honk_text, info->name)
+                                ? second_number(info->honk_text) : 0;
+}
+
+/* Fleet carriers end with an ID like "K2K-N9M", squadron carriers with a tag. */
+static bool is_carrier(const char *name) {
+    size_t length = strlen(name);
+    if (strstr(name, " | ")) return true;
+    if (length < 7 || (length > 7 && name[length - 8] != ' ')) return false;
+    for (const char *c = name + length - 7; *c; ++c)
+        if (c == name + length - 4 ? *c != '-'
+                                   : !isdigit((unsigned char)*c) &&
+                                     !isupper((unsigned char)*c)) return false;
+    return true;
+}
+
+/* False for signals that disappear after some minutes. */
+static bool place_kind(const char *name, place_kind_t *kind) {
+    static const char *const temporary[] = {
+        "emissions", "convoy", "weapons fire", "distress", "aftermath",
+        "unidentified", "wreckage",
+    };
+    for (size_t i = 0; i < sizeof(temporary) / sizeof(temporary[0]); ++i)
+        if (contains(name, temporary[i])) return false;
+    *kind = contains(name, "resource extraction") ? PLACE_MINING
+            : contains(name, "conflict zone")     ? PLACE_CONFLICT
+            : contains(name, " beacon")           ? PLACE_BEACON
+            : contains(name, "-class ") || contains(name, " class ")
+                ? PLACE_MEGASHIP
+            : is_carrier(name) ? PLACE_CARRIER : PLACE_OTHER;
+    return true;
+}
+
+/* Returns its index if it was not known, or else -1. */
+static int add_place(system_info_t *info, place_kind_t kind, const char *name,
+                     int count) {
+    for (int i = 0; i < info->place_count; ++i) {
+        place_t *place = &info->places[i];
+        if (strcasecmp(place->name, name)) continue;
+        if (count > place->count) place->count = count;
+        if (kind == PLACE_STATION) place->kind = kind;
+        return -1;
+    }
+    if (info->place_count >= MAX_PLACES) return -1;
+    place_t *place = &info->places[info->place_count];
+    place->kind = kind;
+    place->count = count;
+    strlcpy(place->name, name, sizeof(place->name));
+    return info->place_count++;
+}
+
+/* The next part of "A, B, C"; returns false at the end. */
+static bool next_part(const char **text, char *part, size_t capacity) {
+    if (!**text) return false;
+    const char *end = strstr(*text, ", ");
+    size_t length = end ? (size_t)(end - *text) : strlen(*text);
+    size_t copied = length < capacity ? length : capacity - 1;
+    memcpy(part, *text, copied);
+    part[copied] = 0;
+    *text += length + (end ? 2 : 0);
+    return true;
+}
+
+/* "Station: Eden City", "Nav Beacon", "Weapons fire, Threat Level: 1, ..." or
+ * "Detected 3 signals, Smeaton Port, Conflict Zone [Low Intensity], ..." */
+static void read_places(system_info_t *info, const char *text, bool live) {
+    static const char STATION[] = "Station: ";
+    char name[sizeof(info->places[0].name)];
+    const char *all = text;
+    bool list = !strncmp(text, "Detected ", 9) && isdigit((unsigned char)text[9]);
+    if (list) {
+        int count = atoi(text + 9);
+        if (count > info->signal_count) info->signal_count = count;
+        (void)next_part(&text, name, sizeof(name));
+        all = text;
+    } else if (strstr(text, "Threat Level: ")) {
+        return;
+    }
+    int found = -1, count = 0;
+    while (next_part(&text, name, sizeof(name))) {
+        place_kind_t kind = PLACE_STATION;
+        bool station = !strncmp(name, STATION, sizeof(STATION) - 1);
+        if (station)
+            memmove(name, name + sizeof(STATION) - 1,
+                    strlen(name) - sizeof(STATION) + 2);
+        if ((station && is_carrier(name)) || !station) {
+            if (!place_kind(name, &kind)) continue;
+        }
+        /* "Faction: ..." and the like are details of a single signal. */
+        if (!name[0] || strstr(name, ": ")) continue;
+        int same = 0;
+        char other[sizeof(name)];
+        for (const char *rest = all; next_part(&rest, other, sizeof(other));)
+            if (!strcmp(other, name)) ++same;
+        int index = add_place(info, kind, name, same ? same : 1);
+        if (index >= 0 && kind <= PLACE_OTHER) {
+            found = index;
+            ++count;
+        }
+        if (!list) break;
+    }
+    if (live && count == 1) {
+        info->new_place = found;
+        ++info->place_news;
+    }
+}
+
+/* Skips "@ Njikan: " if it is there; NULL if that is another system. */
+static const char *signals_here(const system_info_t *info, const char *text,
+                                bool *named) {
+    *named = !strncmp(text, "@ ", 2);
+    if (!*named) return text;
+    size_t length = strlen(info->name);
+    return length && !strncmp(text + 2, info->name, length) &&
+                   !strncmp(text + 2 + length, ": ", 2)
+               ? text + 4 + length : NULL;
+}
+
+/* A carrier has only its ID here, but a name in the list of signals. */
+static void add_docked_station(system_info_t *info) {
+    if (info->station[0] && !is_carrier(info->station))
+        (void)add_place(info, PLACE_STATION, info->station, 1);
+}
+
 static void clear_system(system_info_t *info) {
+    info->signal_count = info->place_count = 0;
+    bool named;
+    const char *signals = signals_here(info, info->early_signals, &named);
+    if (signals && named) read_places(info, signals, false);
+    add_docked_station(info);
     info->body_count = 0;
-    info->expected_bodies = 0;
+    info->scan_answers = 0;
+    count_bodies(info);
     add_known_star(info);
     ++info->scan_generation;
 }
@@ -482,7 +646,10 @@ static message_result_t parse_status(system_info_t *info, json_t *json) {
     if (!info->next_class[0])
         started_to(info, info->next_name, info->next_class,
                    sizeof(info->next_class));
-    if (!name[0] || !strcmp(name, info->name)) return MESSAGE_APPLIED;
+    if (!name[0] || !strcmp(name, info->name)) {
+        add_docked_station(info);
+        return MESSAGE_APPLIED;
+    }
     strcpy(info->name, name);
     info->star_class[0] = 0;
     if (!strcmp(info->next_name, name))
@@ -527,25 +694,6 @@ static message_result_t parse_ui_event(system_info_t *info, json_t *json) {
         }
     }
     return route ? MESSAGE_APPLIED : result;
-}
-
-/* Finds the number of bodies in "Progress: 100,0%, Bodies: 12, Others: 3". It
- * is the second number in every language. */
-static int second_number(const char *text) {
-    for (int numbers = 0; *text; ++text) {
-        if (!isdigit((unsigned char)*text)) continue;
-        int value = atoi(text);
-        if (++numbers == 2) return value;
-        while (isdigit((unsigned char)text[1]) ||
-               ((text[1] == '.' || text[1] == ',') &&
-                isdigit((unsigned char)text[2]))) ++text;
-    }
-    return 0;
-}
-
-static bool ends_with(const char *text, const char *end) {
-    size_t length = strlen(text), size = strlen(end);
-    return size && length >= size && !strcmp(text + length - size, end);
 }
 
 /* Copies the value of "Label: value, Other label: value". A value may contain
@@ -594,7 +742,8 @@ static void parse_jump(system_info_t *info, const char *summary,
 }
 
 /* Rows are [icon, time, summary, text, note], newest first. */
-static message_result_t parse_journal(system_info_t *info, json_t *json) {
+static message_result_t parse_journal(system_info_t *info, json_t *json,
+                                      bool live) {
     char key[16];
     static char text[700]; /* only one message is read at a time */
     int jumps = 0;
@@ -619,15 +768,28 @@ static message_result_t parse_journal(system_info_t *info, json_t *json) {
                     parse_jump(info, summary, text);
                     changed = true;
                 }
+            } else if (!strcmp(type, "Journal.FSSSignalDiscovered") &&
+                       jumps <= 1) {
+                /* Those from before the jump have the name of the system. */
+                bool named;
+                const char *signals = signals_here(info, text, &named);
+                if (signals && (named || !jumps)) {
+                    read_places(info, signals, live);
+                    changed = true;
+                } else if (!signals && live) {
+                    strlcpy(info->early_signals, text,
+                            sizeof(info->early_signals));
+                }
             } else if (!strcmp(type, "Journal.FSSDiscoveryScan") && !jumps &&
                        !scanned) {
                 /* "..., @ Njikan" */
                 scanned = true;
-                if (ends_with(text, info->name)) {
-                    info->expected_bodies = second_number(text);
-                    changed = true;
-                }
-            } else if (!strcmp(type, "Journal.StartJump") && !started) {
+                /* May arrive before the name of the system */
+                strlcpy(info->honk_text, text, sizeof(info->honk_text));
+                count_bodies(info);
+                changed = true;
+            } else if (!strcmp(type, "Journal.StartJump") && !started &&
+                       strstr(text, " class ")) { /* not to supercruise */
                 started = true;
                 strlcpy(info->start_text, text, sizeof(info->start_text));
                 if (!info->star_class[0] &&
@@ -668,13 +830,18 @@ message_result_t system_info_handle_json(system_info_t *info, const char *text,
     else if (!strcmp(type, "genericui"))
         result = parse_ui_event(info, &json);
     else if (!strncmp(type, "journal", 7))
-        result = parse_journal(info, &json);
+        result = parse_journal(info, &json, !strcmp(type, "journalpush"));
     if (result != MESSAGE_OTHER) ++info->generation;
     return result;
 }
 
 bool system_info_politics(const system_info_t *info) {
     return ends_with(info->jump.summary, info->name);
+}
+
+int system_info_missing(const system_info_t *info) {
+    int missing = info->expected_bodies - info->body_count;
+    return missing > 0 ? missing : 0;
 }
 
 int system_info_find_body(const system_info_t *info, int id) {
