@@ -103,12 +103,12 @@ void setup_ui_draw_page(void) {
     field(66, "WI-FI NETWORK", g_settings.ssid, true);
     if (wifi == NET_WIFI_CONNECTED) {
         status = "CONNECTED";
-        color = COLOR_GREEN;
+        color = COLOR_GOOD;
     } else if (wifi == NET_WIFI_UNCONFIGURED) {
         status = "CHOOSE A NETWORK";
     } else {
         status = net_wifi_error()[0] ? net_wifi_error() : "CONNECTING";
-        if (net_wifi_error()[0]) color = COLOR_RED;
+        if (net_wifi_error()[0]) color = COLOR_BAD;
     }
     gfx_text(16, 116, status, 2, color);
     button(&BUTTON_NETWORK, "WI-FI NETWORK", COLOR_ACCENT);
@@ -123,10 +123,10 @@ void setup_ui_draw_page(void) {
         status = "SEARCHING THE NETWORK";
     } else if (s_websocket == WS_OPEN) {
         status = "CONNECTED";
-        color = COLOR_GREEN;
+        color = COLOR_GOOD;
     } else if (host_finder_state() == HOST_FINDER_NOT_FOUND) {
         status = "NO PC FOUND WITH PORT 6502 OPEN";
-        color = COLOR_RED;
+        color = COLOR_BAD;
     } else if (wifi != NET_WIFI_CONNECTED) {
         status = "WAITING FOR WI-FI";
     } else if (!g_settings.host[0]) {
@@ -234,7 +234,7 @@ static void draw_switch(const area_t *area, const char *name, bool on,
              effective ? COLOR_WHITE : COLOR_MUTED);
     int x = area->x + area->width - 90;
     if (effective)
-        gfx_rect(x, area->y + 15, 74, 44, COLOR_GREEN);
+        gfx_rect(x, area->y + 15, 74, 44, COLOR_GOOD);
     else
         gfx_outline(x, area->y + 15, 74, 44, 2, COLOR_MUTED);
     gfx_text_centered(x, area->y + 27, 74, on ? "ON" : "OFF", 3,
@@ -253,9 +253,9 @@ static void draw_sounds(void) {
     }
     button(&BUTTON_BACK, "DONE", COLOR_WHITE);
     button(&BUTTON_BUZZER, "BUZZER",
-           g_settings.sound_speaker ? COLOR_MUTED : COLOR_GREEN);
+           g_settings.sound_speaker ? COLOR_MUTED : COLOR_GOOD);
     button(&BUTTON_SPEAKER, "SPEAKER",
-           g_settings.sound_speaker ? COLOR_GREEN : COLOR_MUTED);
+           g_settings.sound_speaker ? COLOR_GOOD : COLOR_MUTED);
 }
 
 /* Plays a sample of whatever was turned on. */
@@ -553,7 +553,7 @@ static void draw_text_entry(void) {
         case ' ': label = "SPACE"; break;
         case KEY_ACCEPT:
             label = "OK";
-            color = text_acceptable() ? COLOR_GREEN : COLOR_MUTED;
+            color = text_acceptable() ? COLOR_GOOD : COLOR_MUTED;
             break;
         default: break;
         }

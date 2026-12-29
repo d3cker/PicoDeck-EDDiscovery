@@ -62,10 +62,10 @@ static void header(void) {
     uint16_t color = COLOR_ACCENT;
     if (!s_wifi) {
         status = "WI-FI OFF";
-        color = COLOR_RED;
+        color = COLOR_BAD;
     } else if (s_websocket == WS_OPEN) {
         status = "ONLINE";
-        color = COLOR_GREEN;
+        color = COLOR_GOOD;
     }
     gfx_rect(0, 0, LCD_WIDTH, 50, COLOR_PANEL);
     gfx_text(16, 15, "ED DISCOVERY", 3, COLOR_ACCENT);
@@ -104,7 +104,7 @@ static void pill(int x, int y, int width, const char *name, bool active,
                  bool warning) {
     uint16_t color = COLOR_MUTED;
     if (active) {
-        color = warning ? COLOR_RED : COLOR_GREEN;
+        color = warning ? COLOR_BAD : COLOR_GOOD;
         gfx_rect(x, y, width, 40, color);
     } else {
         gfx_outline(x, y, width, 40, 2, color);
