@@ -160,7 +160,7 @@ static void display_task(void *context) {
 }
 
 void app_main(void) {
-    ESP_LOGI(TAG, "PicoDeck ED Info for CrowPanel Advance 5.0, version %s",
+    ESP_LOGI(TAG, "PicoDeck ED Info for " PANEL_NAME ", version %s",
              esp_app_get_description()->version);
     settings_load();
     theme_select(g_settings.theme);

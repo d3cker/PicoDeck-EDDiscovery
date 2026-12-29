@@ -1,0 +1,14 @@
+# PicoDeck-ED-Info-FNK0115N
+
+The animated star system guide
+[PicoDeck-ED-Info-CrowPanel](../PicoDeck-ED-Info-CrowPanel/README.md) for the
+**Freenove FNK0115N** (ESP32-S3, 5.0" TN, 800x480, resistive touch), compiled from
+the same source.
+
+Touch calibration, sound, and hardware are described for
+[PicoDeck-ED-Display-FNK0115N](../PicoDeck-ED-Display-FNK0115N/README.md). The
+panel runs one of the two firmware images at a time.
+
+```powershell
+.\PicoDeck-ED-Info-FNK0115N\build.cmd -Port COM9
+```

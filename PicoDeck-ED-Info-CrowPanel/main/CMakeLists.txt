@@ -2,6 +2,13 @@ set(repo "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(panel "${repo}/PicoDeck-ED-Display-CrowPanel/main")
 set(pico_display "${repo}/PicoDeck-ED-Display")
 
+# Set by the projects for the Freenove board, which use this component as well.
+if(PANEL_FNK0115N)
+    set(panel_sources "${panel}/panel_io_fnk0115n.c" "${panel}/touch_map.c")
+else()
+    set(panel_sources "${panel}/panel_io.c")
+endif()
+
 idf_component_register(
     SRCS
         main.c
@@ -21,7 +28,7 @@ idf_component_register(
         "${panel}/gfx.c"
         "${panel}/host_finder.c"
         "${panel}/net_wifi.c"
-        "${panel}/panel_io.c"
+        ${panel_sources}
         "${panel}/settings.c"
         "${panel}/setup_ui.c"
         "${panel}/sound.c"
@@ -38,7 +45,7 @@ idf_component_register(
     LDFRAGMENTS linker.lf
     PRIV_REQUIRES
         esp_app_format esp_driver_gpio esp_driver_i2c esp_driver_i2s
-        esp_driver_uart
+        esp_driver_ledc esp_driver_spi esp_driver_uart
         esp_hw_support esp_lcd esp_mm esp_netif esp_event esp_psram esp_timer
         esp_wifi lwip nvs_flash
 )
@@ -46,6 +53,9 @@ idf_component_register(
 # See the include path note in PicoDeck-ED-Display-CrowPanel/main.
 target_include_directories(${COMPONENT_LIB} PRIVATE AFTER "${pico_display}/src")
 
+if(PANEL_FNK0115N)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE PANEL_FNK0115N=1)
+endif()
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
     # The scan of a large system in one message
     WEBSOCKET_CLIENT_RX_CAPACITY=1048576u

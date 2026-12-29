@@ -5,7 +5,10 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 toolchain_root="$repository_root/.toolchain-linux"
 dist="$repository_root/dist"
 # The image gets the name of its folder.
-projects=(PicoDeck-ED-Display-CrowPanel PicoDeck-ED-Info-CrowPanel)
+projects=(
+    PicoDeck-ED-Display-CrowPanel PicoDeck-ED-Info-CrowPanel
+    PicoDeck-ED-Display-FNK0115N PicoDeck-ED-Info-FNK0115N
+)
 
 export IDF_PATH="$toolchain_root/esp-idf-v5.5.7"
 export IDF_TOOLS_PATH="$toolchain_root/espressif"
@@ -41,7 +44,7 @@ for name in "${projects[@]}"; do
         cd "$build"
         python -m esptool --chip esp32s3 merge_bin -o "$dist/$name.bin" @flash_args
         python -m esptool --chip esp32s3 image_info --version 2 \
-            picodeck_ed_*_crowpanel.bin
+            picodeck_ed_*.bin
     )
 done
 
@@ -60,4 +63,4 @@ cp "$repository_root/PicoDeck-ED-Keyboard/assets/UPSTREAM_LICENSE.md" \
 )
 
 echo
-echo "Both CrowPanel images are ready in $dist"
+echo "The images for CrowPanel and Freenove are ready in $dist"

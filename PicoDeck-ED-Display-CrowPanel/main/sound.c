@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "board.h"
+#include "driver/gpio.h"
 #include "driver/i2s_std.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -236,6 +237,10 @@ static void speaker_open(void) {
     };
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_i2s, &config));
     ESP_ERROR_CHECK(i2s_channel_enable(s_i2s));
+#if PANEL_TOUCH_RESISTIVE
+    /* Wins against the pen interrupt while the touch panel is measured */
+    gpio_set_drive_capability(PIN_I2S_LRCLK, GPIO_DRIVE_CAP_3);
+#endif
     panel_amplifier_set(true);
 }
 

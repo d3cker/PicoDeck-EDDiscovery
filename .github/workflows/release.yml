@@ -68,7 +68,7 @@ jobs:
         run: bash ./tools/setup-toolchain-esp32-linux.sh
 
       # Must follow the UF2 build, which starts a new SHA256SUMS.txt.
-      - name: Build CrowPanel firmware
+      - name: Build CrowPanel and Freenove firmware
         run: bash ./tools/build-crowpanel-linux.sh
 
       - name: Validate firmware metadata
@@ -81,6 +81,8 @@ jobs:
           grep -q "PicoDeck-ED-Keyboard.uf2" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Display-CrowPanel.bin" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Info-CrowPanel.bin" dist/SHA256SUMS.txt
+          grep -q "PicoDeck-ED-Display-FNK0115N.bin" dist/SHA256SUMS.txt
+          grep -q "PicoDeck-ED-Info-FNK0115N.bin" dist/SHA256SUMS.txt
           (cd dist && sha256sum --check SHA256SUMS.txt)
 
       - name: Upload firmware build artifact
@@ -101,7 +103,7 @@ jobs:
         run: |
           checksums="$(cat dist/SHA256SUMS.txt)"
           release_intro="$(cat <<EOF
-          PicoDeck-EDDiscovery provides two Raspberry Pi Pico firmware images and two ESP32-S3 images for Elite Dangerous.
+          PicoDeck-EDDiscovery provides two Raspberry Pi Pico firmware images and four ESP32-S3 images for Elite Dangerous.
 
           Built from commit [${SOURCE_SHA}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SOURCE_SHA}).
 
@@ -111,14 +113,15 @@ jobs:
           - **PicoDeck-ED-Keyboard.uf2**: 24-button HID touchscreen keyboard for the Waveshare Pico-ResTouch-LCD-3.5.
           - **PicoDeck-ED-Display-CrowPanel.bin**: telemetry, route, and 24-button Bluetooth keyboard for the Elecrow CrowPanel Advance 5.0" (ESP32-S3, 800x480).
           - **PicoDeck-ED-Info-CrowPanel.bin**: animated star system guide for the same CrowPanel: map, planets, materials, Powerplay, and exploration value.
+          - **PicoDeck-ED-Display-FNK0115N.bin** and **PicoDeck-ED-Info-FNK0115N.bin**: the same two for the Freenove FNK0115N (ESP32-S3, 5.0" TN, resistive touch).
 
           ## Requirements
 
-          - Raspberry Pi Pico RP2040 and the appropriate Waveshare display, or the CrowPanel Advance 5.0"
+          - Raspberry Pi Pico RP2040 and the appropriate Waveshare display, or the CrowPanel Advance 5.0", or the Freenove FNK0115N
           - Elite Dangerous on Windows
           - EDDiscovery with its Web Server enabled on TCP port 6502
-          - a USB data cable connected to the Pico's native USB connector, or to the CrowPanel's USB-C connector
-          - for the CrowPanel, 2.4 GHz Wi-Fi in the same network as the PC, and Bluetooth in the PC for the keyboard
+          - a USB data cable connected to the Pico's native USB connector, or to the USB-C connector of the ESP32-S3 panel
+          - for the ESP32-S3 panels, 2.4 GHz Wi-Fi in the same network as the PC, and Bluetooth in the PC for the keyboard
 
           ## Installation: Raspberry Pi Pico
 
@@ -129,17 +132,16 @@ jobs:
 
           Display uses USB subnet **192.168.7.0/24**. Keyboard uses **192.168.8.0/24**. Do not configure a gateway, DNS server, bridge, or Internet Connection Sharing on either adapter.
 
-          ## Installation: CrowPanel Advance 5.0"
+          ## Installation: CrowPanel and Freenove
 
           The panel has no drive to copy a file to. Write the image with esptool (needs Python), with the panel's serial port in place of COM6:
 
           \`\`\`text
           pip install esptool
           python -m esptool --chip esp32s3 --port COM6 --baud 460800 write_flash 0x0 PicoDeck-ED-Display-CrowPanel.bin
-          python -m esptool --chip esp32s3 --port COM6 --baud 460800 write_flash 0x0 PicoDeck-ED-Info-CrowPanel.bin
           \`\`\`
 
-          Use only one of the last two lines: a panel runs one of the images at a time. This erases the settings saved in the panel: Wi-Fi, Bluetooth pairing, and theme. Then touch **SETUP** on the panel. If the panel was paired before, remove it from the Bluetooth devices in Windows and pair it again.
+          Use the image for your panel: with the image for the other one the screen stays dark. A panel runs one image at a time. This erases the settings saved in the panel: Wi-Fi, Bluetooth pairing, and theme. Then touch **SETUP** on the panel. If the panel was paired before, remove it from the Bluetooth devices in Windows and pair it again.
 
           ## SHA-256
 
@@ -157,6 +159,8 @@ jobs:
             dist/PicoDeck-ED-Keyboard.uf2
             dist/PicoDeck-ED-Display-CrowPanel.bin
             dist/PicoDeck-ED-Info-CrowPanel.bin
+            dist/PicoDeck-ED-Display-FNK0115N.bin
+            dist/PicoDeck-ED-Info-FNK0115N.bin
             dist/SHA256SUMS.txt
             dist/LICENSE
             dist/THIRD_PARTY_NOTICES.md

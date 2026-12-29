@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "board.h"
 #include "esp_log.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -34,6 +35,7 @@ void settings_load(void) {
     g_settings.sound_on = true;
     g_settings.sound_groups = ((1u << SOUND_GROUP_COUNT) - 1u) &
                               ~(1u << SOUND_GROUP_SHIELDS);
+    g_settings.sound_speaker = !PANEL_HAS_BUZZER;
     nvs_handle_t nvs;
     if (nvs_open(NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) return;
     load_string(nvs, "ssid", g_settings.ssid, sizeof(g_settings.ssid));
@@ -47,7 +49,8 @@ void settings_load(void) {
     uint8_t value;
     if (nvs_get_u8(nvs, "sound_on", &value) == ESP_OK)
         g_settings.sound_on = value != 0;
-    if (nvs_get_u8(nvs, "sound_speaker", &value) == ESP_OK)
+    if (PANEL_HAS_BUZZER &&
+        nvs_get_u8(nvs, "sound_speaker", &value) == ESP_OK)
         g_settings.sound_speaker = value != 0;
     if (nvs_get_u8(nvs, "sound_groups", &value) == ESP_OK)
         g_settings.sound_groups = (g_settings.sound_groups & 0xff00u) | value;
@@ -66,6 +69,10 @@ void settings_load(void) {
     char name[BT_NAME_CAPACITY];
     load_string(nvs, "bt_name", name, sizeof(name));
     if (name[0]) strcpy(g_settings.bt_name, name);
+    size_t size = sizeof(g_settings.touch_map);
+    g_settings.touch_calibrated =
+        nvs_get_blob(nvs, "touch_map", g_settings.touch_map, &size) == ESP_OK &&
+        size == sizeof(g_settings.touch_map);
     nvs_close(nvs);
 }
 
@@ -99,6 +106,9 @@ void settings_save(void) {
             error = nvs_set_u8(nvs, "theme", g_settings.theme);
         if (error == ESP_OK)
             error = nvs_set_str(nvs, "bt_name", g_settings.bt_name);
+        if (error == ESP_OK && g_settings.touch_calibrated)
+            error = nvs_set_blob(nvs, "touch_map", g_settings.touch_map,
+                                 sizeof(g_settings.touch_map));
         if (error == ESP_OK) error = nvs_commit(nvs);
         nvs_close(nvs);
     }

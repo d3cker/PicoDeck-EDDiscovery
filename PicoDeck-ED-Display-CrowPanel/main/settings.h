@@ -35,6 +35,8 @@ typedef struct {
     bool keyboard; /* KEYS and Bluetooth; read at start-up */
     uint8_t theme;
     char bt_name[BT_NAME_CAPACITY];
+    bool touch_calibrated; /* resistive touch screen only */
+    float touch_map[6];    /* see touch_map.h */
 } settings_t;
 
 extern settings_t g_settings;

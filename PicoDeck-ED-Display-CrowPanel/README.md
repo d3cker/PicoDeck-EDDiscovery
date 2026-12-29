@@ -226,6 +226,7 @@ and so are `buttons.c`, `edd_buttons.c`, and `icons.c` from PicoDeck-ED-Keyboard
 | `host_finder.c` | search for the PC |
 | `display.c` | RGB LCD with two frame buffers in PSRAM |
 | `panel_io.c` | GT911 touch, backlight, buzzer, and amplifier over I2C |
+| `panel_io_fnk0115n.c`, `touch_map.c` | the same for the [Freenove FNK0115N](../PicoDeck-ED-Display-FNK0115N/README.md), and its touch calibration |
 | `sound.c` | sound effects for the buzzer and the speaker |
 | `teletype.c` | rattle of a teletype, only heard on the other firmware |
 | `sound_events.c` | which change of the telemetry makes which sound |

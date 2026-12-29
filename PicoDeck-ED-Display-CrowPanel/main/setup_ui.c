@@ -13,6 +13,10 @@
 #include "panel_io.h"
 #include "settings.h"
 #include "sound.h"
+#if PANEL_TOUCH_RESISTIVE
+#include "esp_timer.h"
+#include "touch_map.h"
+#endif
 
 /* 0 for a firmware without game pages, alarms and Bluetooth keyboard */
 #ifndef SETUP_FULL_PANEL
@@ -28,6 +32,7 @@ typedef enum {
     DIALOG_SOUNDS,
     DIALOG_PANEL,
     DIALOG_BT_NAME,
+    DIALOG_CALIBRATION,
 } dialog_t;
 
 typedef struct {
@@ -79,6 +84,7 @@ static const area_t SWITCH_KEYBOARD = {12, 230, 382, 74};
 static const area_t BUTTON_BT_NAME = {406, 230, 382, 74};
 static const area_t BUTTON_BUZZER = {204, 408, 286, 60};
 static const area_t BUTTON_SPEAKER = {502, 408, 286, 60};
+static const area_t BUTTON_CALIBRATE = {438, 408, 350, 60};
 
 static bool inside(const area_t *area, int x, int y) {
     return x >= area->x && x < area->x + area->width && y >= area->y &&
@@ -264,6 +270,7 @@ static void draw_sounds(void) {
                     on && g_settings.sound_on);
     }
     button(&BUTTON_BACK, "DONE", COLOR_WHITE);
+    if (!PANEL_HAS_BUZZER) return;
     button(&BUTTON_BUZZER, "BUZZER",
            g_settings.sound_speaker ? COLOR_MUTED : COLOR_GOOD);
     button(&BUTTON_SPEAKER, "SPEAKER",
@@ -276,7 +283,8 @@ static void touch_sounds(int x, int y) {
         s_dialog = DIALOG_NONE;
         return;
     }
-    if (inside(&BUTTON_BUZZER, x, y) || inside(&BUTTON_SPEAKER, x, y)) {
+    if (PANEL_HAS_BUZZER &&
+        (inside(&BUTTON_BUZZER, x, y) || inside(&BUTTON_SPEAKER, x, y))) {
         g_settings.sound_speaker = inside(&BUTTON_SPEAKER, x, y);
         settings_save();
         sound_play(SOUND_ARRIVED);
@@ -294,6 +302,83 @@ static void touch_sounds(int x, int y) {
         return;
     }
 }
+
+/* ---- Touch calibration -------------------------------------------------- */
+
+#if PANEL_TOUCH_RESISTIVE
+#define CALIBRATION_TIMEOUT_US (25 * 1000000ll)
+#define CALIBRATION_TOLERANCE 16
+
+/* Four corners, and the middle as a check */
+static const struct {
+    int x, y;
+} TARGETS[] = {{60, 60}, {740, 60}, {740, 420}, {60, 420}, {400, 240}};
+#define TARGET_COUNT ((int)(sizeof(TARGETS) / sizeof(TARGETS[0])))
+
+static touch_point_t s_points[TARGET_COUNT];
+static int s_point_count;
+static bool s_calibration_failed;
+static int64_t s_calibration_end;
+
+static void start_calibration(void) {
+    s_dialog = DIALOG_CALIBRATION;
+    s_point_count = 0;
+    s_calibration_failed = false;
+    s_calibration_end = esp_timer_get_time() + CALIBRATION_TIMEOUT_US;
+}
+
+static void draw_calibration(void) {
+    int x = TARGETS[s_point_count].x, y = TARGETS[s_point_count].y;
+    int text = s_point_count == TARGET_COUNT - 1 ? 300 : 200;
+    gfx_text_centered(0, text, LCD_WIDTH, "TOUCH THE CROSS", 4, COLOR_WHITE);
+    gfx_text_centered(0, text + 44, LCD_WIDTH,
+                      s_calibration_failed ? "NOT PRECISE ENOUGH, ONCE MORE"
+                                           : "BEST WITH A PEN OR A FINGERNAIL",
+                      2, s_calibration_failed ? COLOR_BAD : COLOR_MUTED);
+    gfx_text_centered(0, text + 72, LCD_WIDTH,
+                      "WAIT 25 SECONDS TO CHANGE NOTHING", 2, COLOR_MUTED);
+    gfx_rect(x - 24, y - 1, 49, 3, COLOR_ACCENT);
+    gfx_rect(x - 1, y - 24, 3, 49, COLOR_ACCENT);
+    gfx_outline(x - 12, y - 12, 25, 25, 2, COLOR_ACCENT);
+}
+
+/* The position is not reliable yet, only the reading behind it counts. */
+static void touch_calibration(void) {
+    touch_point_t *point = &s_points[s_point_count];
+    if (!panel_touch_raw(&point->raw_x, &point->raw_y)) return;
+    s_calibration_end = esp_timer_get_time() + CALIBRATION_TIMEOUT_US;
+    point->x = TARGETS[s_point_count].x;
+    point->y = TARGETS[s_point_count].y;
+    if (g_settings.upside_down) {
+        point->x = LCD_WIDTH - 1 - point->x;
+        point->y = LCD_HEIGHT - 1 - point->y;
+    }
+    if (++s_point_count < TARGET_COUNT) return;
+    s_point_count = 0;
+    if (touch_map_fit(s_points, TARGET_COUNT, CALIBRATION_TOLERANCE,
+                      g_settings.touch_map)) {
+        g_settings.touch_calibrated = true;
+        settings_save();
+        s_dialog = DIALOG_NONE;
+    } else {
+        s_calibration_failed = true;
+    }
+}
+
+static bool calibration_timeout(void) {
+    if (s_dialog != DIALOG_CALIBRATION ||
+        esp_timer_get_time() < s_calibration_end) return false;
+    s_dialog = DIALOG_NONE;
+    return true;
+}
+#else
+static void start_calibration(void) {}
+static void draw_calibration(void) {}
+static void touch_calibration(void) {}
+static bool calibration_timeout(void) { return false; }
+#endif
+
+/* ---- Screen dialog ------------------------------------------------------ */
 
 static area_t theme_area(int index) {
     return (area_t){12 + index * 156, 62, 150, 74};
@@ -336,6 +421,8 @@ static void draw_panel(void) {
 #endif
     if (s_notice) gfx_text(16, 374, s_notice, 2, COLOR_ACCENT);
     button(&BUTTON_BACK, restart_needed() ? "RESTART" : "DONE", COLOR_WHITE);
+    if (PANEL_TOUCH_RESISTIVE)
+        button(&BUTTON_CALIBRATE, "CALIBRATE TOUCH", COLOR_ACCENT);
 }
 
 static void touch_panel(int x, int y) {
@@ -352,6 +439,8 @@ static void touch_panel(int x, int y) {
         /* Bluetooth can only be added or removed at start-up. */
         if (restart_needed()) esp_restart();
         s_dialog = DIALOG_NONE;
+    } else if (PANEL_TOUCH_RESISTIVE && inside(&BUTTON_CALIBRATE, x, y)) {
+        start_calibration();
     } else if (inside(&SWITCH_FLIP, x, y)) {
         g_settings.upside_down = !g_settings.upside_down;
         settings_save();
@@ -651,6 +740,7 @@ void setup_ui_draw_dialog(void) {
     if (s_dialog == DIALOG_NETWORKS) draw_networks();
     else if (s_dialog == DIALOG_SOUNDS) draw_sounds();
     else if (s_dialog == DIALOG_PANEL) draw_panel();
+    else if (s_dialog == DIALOG_CALIBRATION) draw_calibration();
     else draw_text_entry();
 }
 
@@ -658,12 +748,17 @@ void setup_ui_touch_dialog(int x, int y) {
     if (s_dialog == DIALOG_NETWORKS) touch_networks(x, y);
     else if (s_dialog == DIALOG_SOUNDS) touch_sounds(x, y);
     else if (s_dialog == DIALOG_PANEL) touch_panel(x, y);
+    else if (s_dialog == DIALOG_CALIBRATION) touch_calibration();
     else touch_text_entry(x, y);
 }
 
 /* ---- Progress ----------------------------------------------------------- */
 
-void setup_ui_init(void) { s_last_wifi = net_wifi_state(); }
+void setup_ui_init(void) {
+    s_last_wifi = net_wifi_state();
+    if (PANEL_TOUCH_RESISTIVE && !g_settings.touch_calibrated)
+        start_calibration();
+}
 
 bool setup_ui_host_changed(void) {
     bool changed = s_host_changed;
@@ -696,7 +791,8 @@ bool setup_ui_task(websocket_state_t websocket) {
 
     bool changed = wifi != s_last_wifi || finder != s_last_finder ||
                    scanning != s_last_scanning || websocket != s_websocket ||
-                   strcmp(s_last_error, net_wifi_error()) != 0;
+                   strcmp(s_last_error, net_wifi_error()) != 0 ||
+                   calibration_timeout();
     s_last_wifi = wifi;
     s_last_finder = finder;
     s_last_scanning = scanning;
