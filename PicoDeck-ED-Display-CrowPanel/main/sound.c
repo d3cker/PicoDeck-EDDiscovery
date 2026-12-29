@@ -245,7 +245,9 @@ static void speaker_open(void) {
 }
 
 static void speaker_close(void) {
-    if (!s_i2s) return;
+    /* Without a buzzer the amplifier is always on. It needs silence as a signal,
+     * because it makes noise when its inputs are open. */
+    if (!s_i2s || !PANEL_HAS_BUZZER) return;
     panel_amplifier_set(false);
     ESP_ERROR_CHECK(i2s_channel_disable(s_i2s));
     ESP_ERROR_CHECK(i2s_del_channel(s_i2s));
@@ -329,6 +331,7 @@ static void play_on_speaker(sound_t sound) {
 
 static void sound_task(void *context) {
     (void)context;
+    if (!PANEL_HAS_BUZZER) speaker_open();
     while (true) {
         unsigned pending = atomic_load(&s_pending);
         if (!pending) {
