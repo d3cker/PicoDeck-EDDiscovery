@@ -75,7 +75,7 @@ block rule wins over an allow rule.
 
 | Setting | Effect |
 |---|---|
-| ORANGE, PURPLE, BLUE, GREEN, PINK | color theme, icons included; white stays white, green and red keep their meaning |
+| ORANGE, PURPLE, BLUE, GREEN, PINK | color theme, icons included. Each has its own colors for values, good states, and warnings; white stays white |
 | UPSIDE DOWN | turns the picture and the touch by 180 degrees, to have the USB cable on the other side |
 | GAME PAGES | shows or hides ROUTE, SHIP, SYSTEM, and INFO |
 | KEYBOARD | shows or hides KEYS; off also turns Bluetooth off. Needs a restart, which the panel offers |
