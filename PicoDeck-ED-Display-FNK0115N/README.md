@@ -52,5 +52,7 @@ Do not hold **BOOT** while a sound plays: the button and the speaker share a pin
 | XPT2046 touch SCK, MOSI, MISO, CS | 12, 11, 13, 38 |
 | NS4168 amplifier BCLK, LRCLK, DATA | 0, 18, 17 |
 
-The LCD runs at 20 MHz, about 46 frames per second. The board definitions are in
+The LCD runs at 20 MHz, about 46 frames per second, with the weakest drive strength
+of the pins: with the default, its signals disturb Wi-Fi on this board so much that
+most packets are lost. The board definitions are in
 `board.h` and `panel_io_fnk0115n.c` of the CrowPanel version.

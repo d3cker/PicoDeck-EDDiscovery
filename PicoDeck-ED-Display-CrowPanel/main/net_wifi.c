@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "board.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -70,6 +71,9 @@ void net_wifi_init(void) {
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
+#ifdef WIFI_NARROW_CHANNEL
+    ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20));
+#endif
     /* The panel is mains powered; prefer latency over power saving. Bluetooth
      * uses the same radio, though, and then Wi-Fi must sleep in between. */
     ESP_ERROR_CHECK(esp_wifi_set_ps(g_settings.keyboard ? WIFI_PS_MIN_MODEM

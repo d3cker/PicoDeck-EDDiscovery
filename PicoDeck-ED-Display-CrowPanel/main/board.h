@@ -60,6 +60,13 @@
 #define PINS_LCD_DATA \
     { 8, 3, 46, 9, 1, 5, 6, 7, 15, 16, 4, 45, 48, 47, 21, 14 }
 
+/* With the default strength, the LCD signals disturb the antenna so much that
+ * most Wi-Fi packets are lost. */
+#define LCD_DRIVE_CAPABILITY GPIO_DRIVE_CAP_0
+/* The signal is about 10 dB weaker than on the CrowPanel in the same place. A
+ * narrow channel is more robust, and fast enough. */
+#define WIFI_NARROW_CHANNEL 1
+
 #define PIN_BACKLIGHT 2
 
 /* XPT2046, on the same bus as the TF card */
