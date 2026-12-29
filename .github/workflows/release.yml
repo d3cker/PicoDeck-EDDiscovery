@@ -80,6 +80,7 @@ jobs:
           grep -q "PicoDeck-ED-Display.uf2" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Keyboard.uf2" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Display-CrowPanel.bin" dist/SHA256SUMS.txt
+          grep -q "PicoDeck-ED-Info-CrowPanel.bin" dist/SHA256SUMS.txt
           (cd dist && sha256sum --check SHA256SUMS.txt)
 
       - name: Upload firmware build artifact
@@ -100,7 +101,7 @@ jobs:
         run: |
           checksums="$(cat dist/SHA256SUMS.txt)"
           release_intro="$(cat <<EOF
-          PicoDeck-EDDiscovery provides two Raspberry Pi Pico firmware images and one ESP32-S3 image for Elite Dangerous.
+          PicoDeck-EDDiscovery provides two Raspberry Pi Pico firmware images and two ESP32-S3 images for Elite Dangerous.
 
           Built from commit [${SOURCE_SHA}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SOURCE_SHA}).
 
@@ -109,6 +110,7 @@ jobs:
           - **PicoDeck-ED-Display.uf2**: telemetry and route pages for the Waveshare Pico-Eval-Board.
           - **PicoDeck-ED-Keyboard.uf2**: 24-button HID touchscreen keyboard for the Waveshare Pico-ResTouch-LCD-3.5.
           - **PicoDeck-ED-Display-CrowPanel.bin**: telemetry, route, and 24-button Bluetooth keyboard for the Elecrow CrowPanel Advance 5.0" (ESP32-S3, 800x480).
+          - **PicoDeck-ED-Info-CrowPanel.bin**: animated star system guide for the same CrowPanel: map, planets, materials, Powerplay, and exploration value.
 
           ## Requirements
 
@@ -134,9 +136,10 @@ jobs:
           \`\`\`text
           pip install esptool
           python -m esptool --chip esp32s3 --port COM6 --baud 460800 write_flash 0x0 PicoDeck-ED-Display-CrowPanel.bin
+          python -m esptool --chip esp32s3 --port COM6 --baud 460800 write_flash 0x0 PicoDeck-ED-Info-CrowPanel.bin
           \`\`\`
 
-          This erases the settings saved in the panel: Wi-Fi, Bluetooth pairing, and theme. Then touch **SETUP** on the panel. If the panel was paired before, remove it from the Bluetooth devices in Windows and pair it again.
+          Use only one of the last two lines: a panel runs one of the images at a time. This erases the settings saved in the panel: Wi-Fi, Bluetooth pairing, and theme. Then touch **SETUP** on the panel. If the panel was paired before, remove it from the Bluetooth devices in Windows and pair it again.
 
           ## SHA-256
 
@@ -153,6 +156,7 @@ jobs:
             dist/PicoDeck-ED-Display.uf2
             dist/PicoDeck-ED-Keyboard.uf2
             dist/PicoDeck-ED-Display-CrowPanel.bin
+            dist/PicoDeck-ED-Info-CrowPanel.bin
             dist/SHA256SUMS.txt
             dist/LICENSE
             dist/THIRD_PARTY_NOTICES.md

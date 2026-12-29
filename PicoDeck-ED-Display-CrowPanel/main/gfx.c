@@ -7,6 +7,8 @@
 
 static uint16_t *s_frame;
 static bool s_upside_down;
+/* Rows that may be drawn */
+static int s_top, s_bottom = LCD_HEIGHT;
 
 /* font5x7.c covers digits, upper case and a few symbols. These tables add the
  * rest of printable ASCII, needed for network names and passwords. */
@@ -67,14 +69,24 @@ static const uint8_t *glyph(char character, bool exact) {
 void gfx_begin(uint16_t *frame_buffer, bool upside_down) {
     s_frame = frame_buffer;
     s_upside_down = upside_down;
+    s_top = 0;
+    s_bottom = LCD_HEIGHT;
     memset(s_frame, 0, LCD_WIDTH * LCD_HEIGHT * sizeof(uint16_t));
+}
+
+void gfx_begin_strip(uint16_t *strip, int top, int bottom) {
+    s_frame = strip - top * LCD_WIDTH;
+    s_upside_down = false;
+    s_top = top;
+    s_bottom = bottom;
+    memset(strip, 0, (size_t)(bottom - top) * LCD_WIDTH * sizeof(uint16_t));
 }
 
 void gfx_rect(int x, int y, int width, int height, uint16_t color) {
     int left = x < 0 ? 0 : x;
-    int top = y < 0 ? 0 : y;
+    int top = y < s_top ? s_top : y;
     int right = x + width > LCD_WIDTH ? LCD_WIDTH : x + width;
-    int bottom = y + height > LCD_HEIGHT ? LCD_HEIGHT : y + height;
+    int bottom = y + height > s_bottom ? s_bottom : y + height;
     if (s_upside_down) {
         int old_left = left, old_top = top;
         left = LCD_WIDTH - right;
@@ -99,6 +111,7 @@ void gfx_outline(int x, int y, int width, int height, int thickness,
 void gfx_text_clipped(int x, int y, const char *text, int scale,
                       uint16_t color, int clip_x, int clip_width, bool exact) {
     if (!text || clip_width <= 0) return;
+    if (y >= s_bottom || y + 8 * scale <= s_top) return;
     int clip_right = clip_x + clip_width;
     for (const char *c = text; *c && x < clip_right; ++c, x += 6 * scale) {
         if (x + 5 * scale <= clip_x) continue;
@@ -155,7 +168,7 @@ void gfx_icon(int x, int y, int width, int height, const uint8_t *mask,
         /* 1/16 pixel steps; four neighbours of 0 to 3 give 0 to 768. */
         int sy = row * mask_height * 16 / height;
         int py = y + row;
-        if (py < 0 || py >= LCD_HEIGHT) continue;
+        if (py < s_top || py >= s_bottom) continue;
         for (int column = 0; column < width; ++column) {
             int sx = column * mask_width * 16 / width;
             int px = x + column;

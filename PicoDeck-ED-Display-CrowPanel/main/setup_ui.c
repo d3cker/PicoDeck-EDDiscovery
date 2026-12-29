@@ -14,6 +14,11 @@
 #include "settings.h"
 #include "sound.h"
 
+/* 0 for a firmware without game pages, alarms and Bluetooth keyboard */
+#ifndef SETUP_FULL_PANEL
+#define SETUP_FULL_PANEL 1
+#endif
+
 typedef enum {
     DIALOG_NONE = 0,
     DIALOG_NETWORKS,
@@ -149,7 +154,8 @@ void setup_ui_draw_page(void) {
                  i < g_settings.brightness ? COLOR_ACCENT : COLOR_PANEL);
 
     button(&BUTTON_SOUNDS, "SOUNDS", COLOR_ACCENT);
-    button(&BUTTON_PANEL, "SCREEN AND KEYBOARD", COLOR_ACCENT);
+    button(&BUTTON_PANEL, SETUP_FULL_PANEL ? "SCREEN AND KEYBOARD"
+                                           : "SCREEN AND THEMES", COLOR_ACCENT);
 
     gfx_text(16, 407, "ENABLE THE EDDISCOVERY WEB SERVER AND ALLOW TCP 6502 IN "
              "WINDOWS", 2, COLOR_MUTED);
@@ -213,12 +219,16 @@ static const struct {
 } SOUND_SWITCHES[] = {
     {"ALL SOUNDS", -1, SOUND_ROUTE},
     {"TOUCH", SOUND_GROUP_TOUCH, SOUND_TOUCH},
+#if !SETUP_FULL_PANEL
+    {"JUMPS", SOUND_GROUP_JUMPS, SOUND_JUMP},
+#else
     {"JUMPS LEFT", SOUND_GROUP_JUMPS, SOUND_JUMP},
     {"SHIELDS", SOUND_GROUP_SHIELDS, SOUND_SHIELDS_DOWN},
     {"LOW FUEL", SOUND_GROUP_LOW_FUEL, SOUND_LOW_FUEL},
     {"OVERHEAT", SOUND_GROUP_OVERHEAT, SOUND_OVERHEAT},
     {"DANGER", SOUND_GROUP_DANGER, SOUND_DANGER},
     {"INTERDICT", SOUND_GROUP_INTERDICT, SOUND_INTERDICT},
+#endif
 };
 #define SOUND_SWITCH_COUNT \
     ((int)(sizeof(SOUND_SWITCHES) / sizeof(SOUND_SWITCHES[0])))
@@ -292,7 +302,8 @@ static bool restart_needed(void) {
 }
 
 static void draw_panel(void) {
-    dialog_title("SCREEN AND KEYBOARD");
+    dialog_title(SETUP_FULL_PANEL ? "SCREEN AND KEYBOARD"
+                                  : "SCREEN AND THEMES");
     for (int i = 0; i < THEME_COUNT; ++i) {
         area_t area = theme_area(i);
         gfx_rect(area.x, area.y, area.width, area.height, g_themes[i].accent);
@@ -304,6 +315,7 @@ static void draw_panel(void) {
     }
     draw_switch(&SWITCH_FLIP, "UPSIDE DOWN", g_settings.upside_down,
                 g_settings.upside_down);
+#if SETUP_FULL_PANEL
     draw_switch(&SWITCH_PAGES, "GAME PAGES", g_settings.pages,
                 g_settings.pages);
     draw_switch(&SWITCH_KEYBOARD, "KEYBOARD", g_settings.keyboard,
@@ -319,6 +331,7 @@ static void draw_panel(void) {
 
     gfx_text(16, 322, "GAME PAGES: ROUTE, SHIP, SYSTEM, INFO", 2, COLOR_MUTED);
     gfx_text(16, 346, "KEYBOARD OFF ALSO TURNS BLUETOOTH OFF", 2, COLOR_MUTED);
+#endif
     if (s_notice) gfx_text(16, 374, s_notice, 2, COLOR_ACCENT);
     button(&BUTTON_BACK, restart_needed() ? "RESTART" : "DONE", COLOR_WHITE);
 }
@@ -340,6 +353,7 @@ static void touch_panel(int x, int y) {
     } else if (inside(&SWITCH_FLIP, x, y)) {
         g_settings.upside_down = !g_settings.upside_down;
         settings_save();
+#if SETUP_FULL_PANEL
     } else if (inside(&SWITCH_PAGES, x, y) ||
                inside(&SWITCH_KEYBOARD, x, y)) {
         bool pages = inside(&SWITCH_PAGES, x, y);
@@ -354,6 +368,7 @@ static void touch_panel(int x, int y) {
     } else if (inside(&BUTTON_BT_NAME, x, y) && g_settings.keyboard) {
         open_text(DIALOG_BT_NAME, g_settings.bt_name,
                   sizeof(g_settings.bt_name));
+#endif
     }
 }
 

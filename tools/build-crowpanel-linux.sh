@@ -3,10 +3,9 @@ set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 toolchain_root="$repository_root/.toolchain-linux"
-project="$repository_root/PicoDeck-ED-Display-CrowPanel"
-build="$project/build-linux"
 dist="$repository_root/dist"
-firmware_name="PicoDeck-ED-Display-CrowPanel.bin"
+# The image gets the name of its folder.
+projects=(PicoDeck-ED-Display-CrowPanel PicoDeck-ED-Info-CrowPanel)
 
 export IDF_PATH="$toolchain_root/esp-idf-v5.5.7"
 export IDF_TOOLS_PATH="$toolchain_root/espressif"
@@ -29,18 +28,22 @@ if [[ "$export_status" -ne 0 ]]; then
     exit 1
 fi
 
-echo
-echo "Building PicoDeck-ED-Display-CrowPanel"
-idf.py -C "$project" -B "$build" -DSDKCONFIG="$build/sdkconfig" build
-
-# One image that contains bootloader, partition table and application.
 mkdir -p "$dist"
-(
-    cd "$build"
-    python -m esptool --chip esp32s3 merge_bin -o "$dist/$firmware_name" @flash_args
-    python -m esptool --chip esp32s3 image_info --version 2 \
-        picodeck_ed_display_crowpanel.bin
-)
+for name in "${projects[@]}"; do
+    project="$repository_root/$name"
+    build="$project/build-linux"
+    echo
+    echo "Building $name"
+    idf.py -C "$project" -B "$build" -DSDKCONFIG="$build/sdkconfig" build
+
+    # One image that contains bootloader, partition table and application.
+    (
+        cd "$build"
+        python -m esptool --chip esp32s3 merge_bin -o "$dist/$name.bin" @flash_args
+        python -m esptool --chip esp32s3 image_info --version 2 \
+            picodeck_ed_*_crowpanel.bin
+    )
+done
 
 cp "$repository_root/LICENSE" "$repository_root/THIRD_PARTY_NOTICES.md" "$dist/"
 cp "$repository_root/PicoDeck-ED-Keyboard/assets/UPSTREAM_LICENSE.md" \
@@ -50,9 +53,11 @@ cp "$repository_root/PicoDeck-ED-Keyboard/assets/UPSTREAM_LICENSE.md" \
 (
     cd "$dist"
     touch SHA256SUMS.txt
-    sed -i "/  $firmware_name\$/d" SHA256SUMS.txt
-    sha256sum "$firmware_name" >> SHA256SUMS.txt
+    for name in "${projects[@]}"; do
+        sed -i "/  $name.bin\$/d" SHA256SUMS.txt
+        sha256sum "$name.bin" >> SHA256SUMS.txt
+    done
 )
 
 echo
-echo "Firmware ready: $dist/$firmware_name"
+echo "Both CrowPanel images are ready in $dist"

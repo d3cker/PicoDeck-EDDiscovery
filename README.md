@@ -17,7 +17,11 @@ as native RP2040 firmware and communicate with the gaming PC over USB.
 Both functions are also available in one device, the **Elecrow CrowPanel Advance
 5.0"** (ESP32-S3, 800x480). That version uses Wi-Fi for the telemetry and
 Bluetooth for the keyboard instead of USB, and has its own toolchain and instructions:
-[PicoDeck-ED-Display-CrowPanel](PicoDeck-ED-Display-CrowPanel/README.md). The
+[PicoDeck-ED-Display-CrowPanel](PicoDeck-ED-Display-CrowPanel/README.md).
+
+A second firmware for the same panel is an animated guide to the current star
+system, with planets, materials, and Powerplay:
+[PicoDeck-ED-Info-CrowPanel](PicoDeck-ED-Info-CrowPanel/README.md). The
 rest of this document describes the two Raspberry Pi Pico devices.
 
 
@@ -28,6 +32,7 @@ PicoDeck-EDDiscovery/
 |-- common/                  shared USB networking and EDDJSON client
 |-- PicoDeck-ED-Display/     telemetry and route display firmware
 |-- PicoDeck-ED-Display-CrowPanel/  display and keyboard for CrowPanel Advance 5.0"
+|-- PicoDeck-ED-Info-CrowPanel/  animated star system guide for the same CrowPanel
 |-- PicoDeck-ED-Keyboard/    24-button touch keyboard firmware
 |-- .github/workflows/       manual Linux release build
 |-- tools/                   shared Windows and Linux build tooling
@@ -256,10 +261,11 @@ Repeated builds with the same toolchain remain incremental.
 ## GitHub release workflow
 
 The repository contains a manual GitHub Actions workflow named **Build and
-release UF2**. It builds both Pico applications and the CrowPanel firmware on a
+release UF2**. It builds both Pico applications and both CrowPanel images on a
 standard `ubuntu-24.04` GitHub hosted runner. It publishes a GitHub Release with
-the two UF2 files and `PicoDeck-ED-Display-CrowPanel.bin` only after the
-complete build and validation succeeds.
+the two UF2 files, `PicoDeck-ED-Display-CrowPanel.bin`, and
+`PicoDeck-ED-Info-CrowPanel.bin` only after the complete build and validation
+succeeds.
 
 ### Reproduce the Linux build locally
 
@@ -278,7 +284,7 @@ directories. The second command builds both applications and creates `dist/`.
 Internet access is required for the first setup and for the Pico SDK's pinned
 picotool checkout.
 
-The CrowPanel firmware has its own pair of scripts. They also need the Python
+The CrowPanel images have their own pair of scripts. They also need the Python
 `venv` module. Run them after the Pico build, because that one starts a new
 `dist/SHA256SUMS.txt`:
 

@@ -8,6 +8,9 @@
 /* Starts a black frame. With upside_down everything is turned by 180 degrees;
  * the coordinates stay the same. */
 void gfx_begin(uint16_t *frame_buffer, bool upside_down);
+/* Starts a black strip, the rows top to bottom - 1 of a frame that is drawn in
+ * parts. The coordinates stay those of the whole screen. */
+void gfx_begin_strip(uint16_t *strip, int top, int bottom);
 void gfx_rect(int x, int y, int width, int height, uint16_t color);
 void gfx_outline(int x, int y, int width, int height, int thickness,
                  uint16_t color);

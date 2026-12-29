@@ -8,6 +8,10 @@ screen, and has the 24 buttons of
 [PicoDeck-ED-Keyboard](../PicoDeck-ED-Keyboard/README.md) as a Bluetooth
 keyboard. One panel replaces both Pico devices, or two panels share the work.
 
+For the same panel there is also
+[PicoDeck-ED-Info-CrowPanel](../PicoDeck-ED-Info-CrowPanel/README.md), an animated
+guide to the current star system.
+
 ![route page](../img/crowpanel-route.png)
 
 ![keys page](../img/crowpanel-keys.png)
