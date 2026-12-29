@@ -32,6 +32,18 @@ The upstream repository separately licenses its software under GPLv3 or later.
 PicoDeck-EDDiscovery does not copy or compile that upstream software; it uses
 only the image artwork and the generated masks derived from it.
 
+## Picture of the Freenove FNK0115N
+
+`img/board-fnk0115n.png` is based on `Picture/FNK0115N_Top.png` from
+[Freenove_ESP32_S3_Display_FNK0115](https://github.com/Freenove/Freenove_ESP32_S3_Display_FNK0115).
+
+- original photo: Copyright (C) Freenove Creative Technology Co., Ltd.
+- license, also of the changed picture:
+  [Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-nc-sa/3.0/)
+- changes: a screenshot of PicoDeck was added to the dark screen
+
+It is only used in the documentation and is not part of any firmware.
+
 ## jsmn
 
 PicoDeck-ED-Display vendors the jsmn JSON parser, Copyright (c) 2010 Serge A.

@@ -1,98 +1,88 @@
 # PicoDeck-EDDiscovery
 
-PicoDeck-EDDiscovery is a two-device Raspberry Pi Pico control and telemetry
-system for **Elite Dangerous**. It is derived from the ideas in the original
-[EDDPiDeck](https://github.com/d3cker/EDDPiDeck/tree/devel), but both devices run
-as native RP2040 firmware and communicate with the gaming PC over USB.
+PicoDeck shows live data from **Elite Dangerous** on a small touch screen beside
+your PC, and is a touch keyboard for the functions of your ship. It is derived from
+the ideas in the original
+[EDDPiDeck](https://github.com/d3cker/EDDPiDeck/tree/devel).
 
-> **EDDiscovery is required.** Both firmware images use the EDDiscovery Web
-> Server and its `EDDJSON` WebSocket protocol as their telemetry source. The
-> keyboard can still emit raw HID key presses when EDDiscovery is absent, but
-> its persistent game-state highlighting will not work. The telemetry display
-> has no useful game data without EDDiscovery.
+> **EDDiscovery is required**, for both hardware versions. All firmware images get
+> their data from the EDDiscovery Web Server and its `EDDJSON` WebSocket protocol.
+> Without it, the keyboards still send key presses, but do not show the state of
+> the ship, and the other pages have no useful data.
 
+## Choose your hardware
 
-![picodeck](img/picodeck.jpg)
+There are two separate versions. You need only one of them.
 
-Instead of two Picos you can also use a single 5" touch panel, see the next section.
-
-## 5" touch panels (ESP32-S3)
-
-One such panel can replace both Picos. It gets the telemetry over Wi-Fi and is a
-Bluetooth keyboard. Two models are supported, with the same pages, themes, and
-sounds.
-
-| | Elecrow CrowPanel Advance 5.0" | Freenove FNK0115N 5.0" |
+| | 5" touch panel | Raspberry Pi Pico |
 |---|:---:|:---:|
-| | <a href="https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html"><img src="https://www.elecrow.com/wiki/assets/images/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display/advance-5.0-0.webp" width="330" alt="Elecrow CrowPanel Advance 5.0"></a> | <a href="https://github.com/Freenove/Freenove_ESP32_S3_Display_FNK0115"><img src="https://raw.githubusercontent.com/Freenove/Freenove_ESP32_S3_Display_FNK0115/5584794d0f81184e12d0d8c374cf0e5f7f0329f7/Picture/FNK0115N_Top.png" width="260" alt="Freenove FNK0115N"></a> |
+| | <img src="img/board-crowpanel.png" width="330" alt="5 inch touch panel"> | <img src="img/picodeck.jpg" width="430" alt="two Raspberry Pi Pico devices"> |
+| Devices | one panel for everything | two: a display and a keyboard |
+| Screen | 5", 800x480 | 3.5", 480x320 each |
+| Connection to the PC | Wi-Fi and Bluetooth | USB |
+| Chip | ESP32-S3 | RP2040 |
+| Animated star system guide | yes | no |
+| Read on | **[Part 1: 5" touch panels](#part-1-5-touch-panels-esp32-s3)** | **[Part 2: Raspberry Pi Pico](#part-2-raspberry-pi-pico-rp2040)** |
+
+## EDDiscovery setup (both versions)
+
+1. Install and start [EDDiscovery](https://github.com/EDDiscovery/EDDiscovery).
+2. In EDDiscovery, enable its **Web Server**.
+3. Set the Web Server port to `6502`.
+4. Keep EDDiscovery running while you use PicoDeck.
+5. When Windows Firewall prompts for EDDiscovery, allow it: for a touch panel on
+   your home network, for the Pico on the profile of its USB adapters.
+6. If no prompt appears and PicoDeck cannot connect, allow TCP port `6502` in
+   Windows Firewall. For the touch panels there is a
+   [ready command](PicoDeck-ED-Display-CrowPanel/README.md#windows-firewall).
+
+The Pico version was tested with an EDDiscovery executable that reported product
+version `19.1.8.0+Release_18.1.5_Real-401-gcf55b4e54`, the touch panels with 20.1.1. The protocol fields used by the
+firmware are intentionally parsed defensively, but other EDDiscovery versions
+may expose different fields or event timing.
+
+---
+
+## Part 1: 5" touch panels (ESP32-S3)
+
+One panel does everything: it gets the telemetry over Wi-Fi and is a Bluetooth
+keyboard. Two models are supported, with the same pages, themes, and sounds.
+
+| | [Elecrow CrowPanel Advance 5.0"](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html) | [Freenove FNK0115N 5.0"](https://github.com/Freenove/Freenove_ESP32_S3_Display_FNK0115) |
+|---|:---:|:---:|
+| | <img src="img/board-crowpanel.png" width="330" alt="Elecrow CrowPanel Advance 5.0"> | <img src="img/board-fnk0115n.png" width="330" alt="Freenove FNK0115N"> |
 | Screen | 800x480 IPS, wide viewing angle | 800x480 TN, narrow viewing angle |
 | Touch | capacitive, a light touch is enough | resistive, press with a fingernail or a pen |
 | Sound | buzzer on the board, or a speaker | speaker |
 | Telemetry and keyboard | [PicoDeck-ED-Display-CrowPanel](PicoDeck-ED-Display-CrowPanel/README.md) | [PicoDeck-ED-Display-FNK0115N](PicoDeck-ED-Display-FNK0115N/README.md) |
 | Star system guide | [PicoDeck-ED-Info-CrowPanel](PicoDeck-ED-Info-CrowPanel/README.md) | [PicoDeck-ED-Info-FNK0115N](PicoDeck-ED-Info-FNK0115N/README.md) |
 
-<sub>Board pictures: © Elecrow; Freenove, [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
-They are loaded from the manufacturers.</sub>
+<sub>CrowPanel: own drawing. FNK0115N: photo by Freenove with our screen added,
+[CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).</sub>
 
 Choose what the panel should do; it runs one firmware at a time:
 
 | Telemetry and keyboard | Star system guide |
 |:---:|:---:|
 | ![keyboard page](img/crowpanel-keys.png) | ![planet page](img/crowpanel-info-planet.png) |
-| Route, ship, and warnings, and a Bluetooth keyboard with 24 buttons. It replaces both Picos. | Animated map of the current system with planets, materials, stations, Powerplay, and scan values. |
+| Route, ship, and warnings, and a Bluetooth keyboard with 24 buttons. It does what the two Picos do. | Animated map of the current system with planets, materials, stations, Powerplay, and scan values. |
 
 Each panel has its own `.bin` file, and USB is only needed for power and for
-flashing. Installation and build are described behind the links in the first table. **The rest of this document describes the two Raspberry Pi
-Pico devices.**
+flashing. **Installation, build, and everything else about a panel are described
+behind the links in the first table**, not in this document.
 
+---
 
-## Repository layout
+## Part 2: Raspberry Pi Pico (RP2040)
 
-```text
-PicoDeck-EDDiscovery/
-|-- common/                  shared USB networking and EDDJSON client
-|-- PicoDeck-ED-Display/     telemetry and route display firmware
-|-- PicoDeck-ED-Display-CrowPanel/  display and keyboard for CrowPanel Advance 5.0"
-|-- PicoDeck-ED-Info-CrowPanel/  animated star system guide for the same CrowPanel
-|-- PicoDeck-ED-Display-FNK0115N/  display and keyboard for Freenove FNK0115N
-|-- PicoDeck-ED-Info-FNK0115N/   animated star system guide for the same Freenove
-|-- PicoDeck-ED-Keyboard/    24-button touch keyboard firmware
-|-- .github/workflows/       manual Linux release build
-|-- tools/                   shared Windows and Linux build tooling
-|-- setup-toolchain.cmd      install the build environment once
-|-- setup-toolchain-esp32.cmd  the same for the ESP32-S3 panels (ESP-IDF)
-|-- build-all.cmd            build both firmware images
-`-- dist/                    created by build-all.cmd
-```
+![picodeck](img/picodeck.jpg)
 
-Each application subdirectory is a separate CMake firmware target with its own
-README, application source, build script, and UF2 output. Both targets compile
-the transport components from `common/`.
+**Everything in this part is only about the Raspberry Pi Pico**, not about the 5"
+touch panels. This version has two devices, a display and a keyboard. Both run as
+native RP2040 firmware and communicate with the gaming PC over USB. You can also use
+only one of them.
 
-**Both firmware builds work with either supported Waveshare LCD model. You can
-use the same LCD model for both devices; two different display models are not
-required.**
-
-## Shared firmware components
-
-The `common/` directory contains the code that must behave consistently in both
-devices:
-
-- `net_usb.c`: TinyUSB NCM-to-lwIP interface and the local DHCP server setup
-- `websocket_client.c`: RFC 6455 handshake, framing, fragmentation, ping/pong,
-  timeouts, and reconnect backoff
-- `eddjson_client.c`: EDDJSON WebSocket subprotocol, initial requests, and
-  periodic recovery requests
-- `lwipopts.h`: the common no-OS lwIP configuration
-- `picodeck_common.cmake`: source, dependency, and per-target buffer integration
-
-Application code supplies the parts that are intentionally different: USB
-subnet, DHCP domain, lwIP interface name, WebSocket key and ping payload,
-EDDJSON request set, receive-buffer size, and message handler. USB descriptors
-remain target-specific because Display exposes NCM only, while Keyboard is a
-composite HID plus NCM device.
-
-## What the two devices do
+### What the two Pico devices do
 
 | | PicoDeck-ED-Display | PicoDeck-ED-Keyboard |
 |---|---|---|
@@ -111,7 +101,11 @@ firmware when you want telemetry pages and flash the **Keyboard** firmware when
 you want HID controls, regardless of which compatible Waveshare screen carrier
 you physically use.
 
-## Hardware used for development
+**Both Pico firmware builds work with either supported Waveshare LCD model. You can
+use the same LCD model for both devices; two different display models are not
+required.**
+
+### Pico hardware used for development
 
 - Two classic **Raspberry Pi Pico RP2040** boards. Pico W, Pico 2, and Pico 2 W
   were not build or hardware targets.
@@ -126,23 +120,28 @@ you physically use.
   Windows gaming PC.
 - A Windows 11 x64 gaming PC running Elite Dangerous and EDDiscovery.
 
-## EDDiscovery setup
+### First-time installation of the Picos
 
-1. Install and start [EDDiscovery](https://github.com/EDDiscovery/EDDiscovery).
-2. In EDDiscovery, enable its **Web Server**.
-3. Set the Web Server port to `6502`.
-4. Keep EDDiscovery running while using either Pico.
-5. When Windows Firewall prompts for EDDiscovery, allow it on the network
-   profile assigned to the Pico USB adapters.
-6. If no prompt appears and a Pico cannot connect, create an inbound Windows
-   Firewall rule allowing `EDDiscovery.exe` to accept TCP port `6502`.
+Download the ready-to-flash UF2 files from [GitHub Releases](https://github.com/d3cker/PicoDeck-EDDiscovery/releases),
+or build them yourself using the Windows or Linux instructions below. Flash the
+correct UF2 to each Pico:
 
-The tested EDDiscovery executable reported product version
-`19.1.8.0+Release_18.1.5_Real-401-gcf55b4e54`. The protocol fields used by the
-firmware are intentionally parsed defensively, but other EDDiscovery versions
-may expose different fields or event timing.
+1. Disconnect the Pico's native USB cable.
+2. Hold the Pico's **BOOTSEL** button.
+3. Reconnect the native USB cable while holding BOOTSEL.
+4. Release BOOTSEL when the `RPI-RP2` drive appears.
+5. Copy the appropriate UF2 file onto `RPI-RP2`.
+6. The drive disappears and the Pico reboots automatically.
+7. Wait for Windows to install the WINNCM adapter. The keyboard also installs a
+   standard HID keyboard interface.
+8. Confirm that Windows receives `192.168.7.2` for Display or `192.168.8.2` for
+   Keyboard. Leave gateway and DNS blank.
 
-## How the USB network works
+Always use the Pico's native USB port for network operation. On the Eval Board,
+the second micro-USB connector is attached to a CP2102 UART bridge; it may power
+the board but cannot carry the CDC-NCM interface.
+
+### How the USB network of the Picos works
 
 There is no Ethernet PHY, Ethernet cable, Wi-Fi radio, router, Internet service,
 or serial telemetry bridge in either device. TinyUSB makes each Pico appear to
@@ -183,33 +182,25 @@ The keyboard is a composite USB device: the HID keyboard interface and network
 interface share the same cable and USB device. Windows sees the two functions
 separately. The Display exposes only its network function.
 
-## First-time installation
+### Troubleshooting both Pico USB adapters
 
-Download the ready-to-flash UF2 files from [GitHub Releases](https://github.com/d3cker/PicoDeck-EDDiscovery/releases),
-or build them yourself using the Windows or Linux instructions below. Flash the
-correct UF2 to each Pico:
+- If only one Pico works, check `Get-NetIPAddress` in PowerShell. The host
+  addresses must be different: `.7.2` and `.8.2`.
+- If an adapter says *Unidentified network*, that is normal. It is a private
+  point-to-point link with no gateway.
+- If Internet access breaks, remove any manually entered gateway/DNS and disable
+  Internet Connection Sharing on both Pico adapters.
+- If a Pico never reaches EDDiscovery, verify TCP port `6502`, Windows Firewall,
+  and that EDDiscovery is running before rebooting the Pico.
+- If Windows cached an older USB layout, remove the old PicoDeck device from
+  Device Manager, disconnect the Pico, and reconnect it.
 
-1. Disconnect the Pico's native USB cable.
-2. Hold the Pico's **BOOTSEL** button.
-3. Reconnect the native USB cable while holding BOOTSEL.
-4. Release BOOTSEL when the `RPI-RP2` drive appears.
-5. Copy the appropriate UF2 file onto `RPI-RP2`.
-6. The drive disappears and the Pico reboots automatically.
-7. Wait for Windows to install the WINNCM adapter. The keyboard also installs a
-   standard HID keyboard interface.
-8. Confirm that Windows receives `192.168.7.2` for Display or `192.168.8.2` for
-   Keyboard. Leave gateway and DNS blank.
-
-Always use the Pico's native USB port for network operation. On the Eval Board,
-the second micro-USB connector is attached to a CP2102 UART bridge; it may power
-the board but cannot carry the CDC-NCM interface.
-
-## Reproducible Windows build
+### Pico build on Windows
 
 The repository includes a portable toolchain installer. No global CMake, Ninja,
 Python, ARM compiler, Pico SDK, TinyUSB, or lwIP installation is required.
 
-### Host requirements
+#### Host requirements
 
 - 64-bit Windows 10 or Windows 11
 - PowerShell 5.1 or newer
@@ -218,7 +209,7 @@ Python, ARM compiler, Pico SDK, TinyUSB, or lwIP installation is required.
 - approximately 1 GB of free disk space for downloads, extracted tools, and
   build trees
 
-### Install the shared toolchain
+#### Install the shared toolchain
 
 Open the repository root in File Explorer and double-click:
 
@@ -251,7 +242,7 @@ extracts them into ignored `.downloads` and `.toolchain` directories.
 The setup is idempotent. Running it again reuses valid downloads and installed
 components.
 
-### Build both firmware images
+#### Build both Pico firmware images
 
 Double-click `build-all.cmd`, or run:
 
@@ -281,15 +272,136 @@ tree. If the repository or `.toolchain` directory is moved, the wrapper detects
 the mismatch and rebuilds that target from a clean CMake cache automatically.
 Repeated builds with the same toolchain remain incremental.
 
-## GitHub release workflow
+### Development environment used for the Picos
+
+The release build was developed and verified on:
+
+- Windows 11 Pro 25H2 x64, build `26200.8655`
+- Windows PowerShell `5.1.26100.8655`
+- classic Raspberry Pi Pico / RP2040 targets
+- Pico SDK 2.2.0
+- Arm GNU Toolchain 14.3.Rel1 (`arm-none-eabi-gcc` 14.3.1)
+- CMake 3.28.6 and Ninja 1.12.1
+- Python 3.12.10 embedded x64
+- picotool 2.2.0-a4
+- EDDiscovery on the same Windows PC as Elite Dangerous
+
+The build does not require Visual Studio, VS Code, Arduino IDE, or Thonny.
+
+### Using the other Pico screen carrier
+
+Both tested Waveshare products use a 480x320 ILI9488 display over SPI and an
+XPT2046 resistive-touch controller. The project configurations also use the
+same essential GPIO map:
+
+| Signal | Pico GPIO |
+|---|---:|
+| LCD DC | GP8 |
+| LCD CS | GP9 |
+| LCD SCK | GP10 |
+| LCD MOSI | GP11 |
+| LCD MISO | GP12 |
+| Backlight | GP13 |
+| LCD reset | GP15 |
+| Touch CS | GP16 |
+| Touch IRQ | GP17 |
+| SD CS / D3 | GP22 |
+
+This makes a carrier swap practical, but not conceptually automatic: choose the
+firmware by the function you want, then validate orientation and touch behavior
+on the actual hardware revision.
+
+#### Run PicoDeck-ED-Display on Pico-ResTouch-LCD-3.5
+
+1. Assemble the Pico and ResTouch module in the orientation shown by Waveshare;
+   the Pico USB connector and microSD slot must face the same direction.
+2. Flash `PicoDeck-ED-Display.uf2`, not the Keyboard UF2.
+3. Connect the Pico's native USB port to Windows.
+4. The standalone ResTouch carrier has no Eval Board `KEY1`, but the Display
+   firmware also advances pages when the screen is touched, so all required UI
+   navigation remains available.
+5. Verify display rotation. If it is inverted on another board revision, adjust
+   the ILI9488 memory-access/orientation command in
+   `PicoDeck-ED-Display/src/lcd.c` and rebuild.
+6. Display page switching uses only the XPT2046 touch interrupt, not coordinates,
+   so coordinate calibration is not required for this use case.
+
+#### Run PicoDeck-ED-Keyboard on Pico-Eval-Board
+
+1. Install the Pico in the Eval Board and use the Pico's native USB connector.
+2. Flash `PicoDeck-ED-Keyboard.uf2`, not the Display UF2.
+3. Verify all 24 touch tiles, especially the four corners.
+4. The Keyboard needs actual X/Y coordinates. If touches are offset, mirrored,
+   or assigned to adjacent tiles, recalibrate the Q16.16 coefficients in
+   `PicoDeck-ED-Keyboard/src/board.h` and review the axis inversion in
+   `PicoDeck-ED-Keyboard/src/touch.c`.
+5. If the image orientation differs, adjust the ILI9488 orientation in
+   `PicoDeck-ED-Keyboard/src/lcd.c` and make the corresponding touch-axis change.
+6. The Eval Board's physical `KEY1` is not assigned by the Keyboard firmware;
+   all keyboard interaction remains touchscreen-based.
+
+#### Checklist for an untested ILI9488/XPT2046 carrier
+
+Before assuming compatibility, verify resolution, controller models, voltage,
+GPIO mapping, SPI mode, display orientation, backlight polarity/PWM, touch axis
+order, touch calibration, and access to the Pico's native USB connector. Change
+the target project's `src/board.h`, `src/lcd.c`, and (for coordinate touch)
+`src/touch.c`, then rebuild that project. Do not solve a hardware swap by
+flashing the firmware for the wrong application.
+
+---
+
+## For developers: both versions
+
+### Repository layout
+
+| Folder or file | Raspberry Pi Pico | 5" touch panels | Content |
+|---|:---:|:---:|---|
+| `PicoDeck-ED-Display/` | yes | some files | telemetry and route display; the panels compile its message parser and font |
+| `PicoDeck-ED-Keyboard/` | yes | some files | 24-button touch keyboard; the panels compile its button list and icons |
+| `PicoDeck-ED-Display-CrowPanel/` | | yes | telemetry and keyboard, **source code for both panels** |
+| `PicoDeck-ED-Info-CrowPanel/` | | yes | star system guide, **source code for both panels** |
+| `PicoDeck-ED-Display-FNK0115N/` | | yes | build of the first one for the Freenove |
+| `PicoDeck-ED-Info-FNK0115N/` | | yes | build of the second one for the Freenove |
+| `common/` | yes | two files | connection to EDDiscovery, see below |
+| `tools/` | yes | yes | build scripts for Windows and Linux |
+| `setup-toolchain.cmd` | yes | | installs the Pico build environment |
+| `setup-toolchain-esp32.cmd` | | yes | installs the ESP32-S3 build environment (ESP-IDF) |
+| `build-all.cmd` | yes | | builds both Pico images into `dist/` |
+| `.github/workflows/` | yes | yes | release build |
+
+Each firmware folder has its own README and `build.cmd`.
+
+### Shared code in `common/`
+
+`common/` was made for the two Picos, and most of it is **only for the Pico**. The
+touch panels use just the two files that talk to EDDiscovery:
+
+| File | Raspberry Pi Pico | ESP32-S3 panels | Purpose |
+|---|:---:|:---:|---|
+| `websocket_client.c` | yes | **yes** | RFC 6455 handshake, framing, fragmentation, ping/pong, timeouts, and reconnect backoff |
+| `eddjson_client.c` | yes | **yes** | EDDJSON WebSocket subprotocol, initial and periodic requests |
+| `net_usb.c` | yes | no | network over USB: TinyUSB NCM-to-lwIP interface and the local DHCP server |
+| `lwipopts.h` | yes | no | lwIP configuration without an operating system |
+| `picodeck_common.cmake` | yes | no | adds these files to a Pico build |
+
+The panels have Wi-Fi and get the network, lwIP, and its configuration from ESP-IDF.
+
+The application code supplies what is different: WebSocket key and ping payload,
+EDDJSON request set, receive-buffer size, and message handler, and on the Pico also
+USB subnet, DHCP domain, and interface name. The USB descriptors of the Picos are
+not shared, because Display exposes NCM only, while Keyboard is a composite HID plus
+NCM device.
+
+### GitHub release workflow
 
 The repository contains a manual GitHub Actions workflow named **Build and
 release UF2**. It builds both Pico applications and the four ESP32-S3 images on a
 standard `ubuntu-24.04` GitHub hosted runner. It publishes a GitHub Release with
-the two UF2 files and the `.bin` files for CrowPanel and Freenove only after the complete build and validation
-succeeds.
+the two UF2 files and the four `.bin` files for CrowPanel and Freenove only after
+the complete build and validation succeeds.
 
-### Reproduce the Linux build locally
+#### Reproduce the Linux build locally
 
 On an x86-64 Linux host with `bash`, `curl`, `tar`, `unzip`, `sha256sum`, Git,
 CMake, Ninja, and Python 3 installed:
@@ -314,96 +426,6 @@ The images for CrowPanel and Freenove have their own pair of scripts. They also 
 bash ./tools/setup-toolchain-esp32-linux.sh
 bash ./tools/build-crowpanel-linux.sh
 ```
-
-## Development environment used
-
-The release build was developed and verified on:
-
-- Windows 11 Pro 25H2 x64, build `26200.8655`
-- Windows PowerShell `5.1.26100.8655`
-- classic Raspberry Pi Pico / RP2040 targets
-- Pico SDK 2.2.0
-- Arm GNU Toolchain 14.3.Rel1 (`arm-none-eabi-gcc` 14.3.1)
-- CMake 3.28.6 and Ninja 1.12.1
-- Python 3.12.10 embedded x64
-- picotool 2.2.0-a4
-- EDDiscovery on the same Windows PC as Elite Dangerous
-
-The build does not require Visual Studio, VS Code, Arduino IDE, or Thonny.
-
-## Using the other screen carrier
-
-Both tested Waveshare products use a 480x320 ILI9488 display over SPI and an
-XPT2046 resistive-touch controller. The project configurations also use the
-same essential GPIO map:
-
-| Signal | Pico GPIO |
-|---|---:|
-| LCD DC | GP8 |
-| LCD CS | GP9 |
-| LCD SCK | GP10 |
-| LCD MOSI | GP11 |
-| LCD MISO | GP12 |
-| Backlight | GP13 |
-| LCD reset | GP15 |
-| Touch CS | GP16 |
-| Touch IRQ | GP17 |
-| SD CS / D3 | GP22 |
-
-This makes a carrier swap practical, but not conceptually automatic: choose the
-firmware by the function you want, then validate orientation and touch behavior
-on the actual hardware revision.
-
-### Run PicoDeck-ED-Display on Pico-ResTouch-LCD-3.5
-
-1. Assemble the Pico and ResTouch module in the orientation shown by Waveshare;
-   the Pico USB connector and microSD slot must face the same direction.
-2. Flash `PicoDeck-ED-Display.uf2`, not the Keyboard UF2.
-3. Connect the Pico's native USB port to Windows.
-4. The standalone ResTouch carrier has no Eval Board `KEY1`, but the Display
-   firmware also advances pages when the screen is touched, so all required UI
-   navigation remains available.
-5. Verify display rotation. If it is inverted on another board revision, adjust
-   the ILI9488 memory-access/orientation command in
-   `PicoDeck-ED-Display/src/lcd.c` and rebuild.
-6. Display page switching uses only the XPT2046 touch interrupt, not coordinates,
-   so coordinate calibration is not required for this use case.
-
-### Run PicoDeck-ED-Keyboard on Pico-Eval-Board
-
-1. Install the Pico in the Eval Board and use the Pico's native USB connector.
-2. Flash `PicoDeck-ED-Keyboard.uf2`, not the Display UF2.
-3. Verify all 24 touch tiles, especially the four corners.
-4. The Keyboard needs actual X/Y coordinates. If touches are offset, mirrored,
-   or assigned to adjacent tiles, recalibrate the Q16.16 coefficients in
-   `PicoDeck-ED-Keyboard/src/board.h` and review the axis inversion in
-   `PicoDeck-ED-Keyboard/src/touch.c`.
-5. If the image orientation differs, adjust the ILI9488 orientation in
-   `PicoDeck-ED-Keyboard/src/lcd.c` and make the corresponding touch-axis change.
-6. The Eval Board's physical `KEY1` is not assigned by the Keyboard firmware;
-   all keyboard interaction remains touchscreen-based.
-
-### Checklist for an untested ILI9488/XPT2046 carrier
-
-Before assuming compatibility, verify resolution, controller models, voltage,
-GPIO mapping, SPI mode, display orientation, backlight polarity/PWM, touch axis
-order, touch calibration, and access to the Pico's native USB connector. Change
-the target project's `src/board.h`, `src/lcd.c`, and (for coordinate touch)
-`src/touch.c`, then rebuild that project. Do not solve a hardware swap by
-flashing the firmware for the wrong application.
-
-## Troubleshooting both USB adapters
-
-- If only one Pico works, check `Get-NetIPAddress` in PowerShell. The host
-  addresses must be different: `.7.2` and `.8.2`.
-- If an adapter says *Unidentified network*, that is normal. It is a private
-  point-to-point link with no gateway.
-- If Internet access breaks, remove any manually entered gateway/DNS and disable
-  Internet Connection Sharing on both Pico adapters.
-- If a Pico never reaches EDDiscovery, verify TCP port `6502`, Windows Firewall,
-  and that EDDiscovery is running before rebooting the Pico.
-- If Windows cached an older USB layout, remove the old PicoDeck device from
-  Device Manager, disconnect the Pico, and reconnect it.
 
 ## Licenses and third-party material
 
