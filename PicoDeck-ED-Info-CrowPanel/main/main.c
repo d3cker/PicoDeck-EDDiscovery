@@ -19,6 +19,7 @@
 #include "panel_io.h"
 #include "settings.h"
 #include "setup_ui.h"
+#include "solid.h"
 #include "sound.h"
 #include "theme.h"
 #include "ui.h"
@@ -117,6 +118,7 @@ static void ui_task(void *context) {
 
     net_wifi_init();
     fx_init();
+    solid_init();
     painter_init();
     messages_connect();
     setup_ui_init();

@@ -22,7 +22,8 @@ look up bodies on the web.
 - **New scan:** when you scan a body while the SYSTEM page is open, its data is
   shown for 8 seconds, then the map returns. A nav beacon, which reports all
   bodies at once, only fills the map.
-- **New station:** a station or installation that you find is shown the same way.
+- **New station:** a station or installation that you find is shown the same way, as
+  a turning 3D model.
 - **Sounds:** a burst of data for a new scan or station, and the clatter of a teletype
   while the facts are typed on arrival. **SETUP > SOUNDS** has a switch for each.
 
@@ -34,8 +35,8 @@ look up bodies on the web.
 |---|---|
 | SYSTEM | map with the bodies on their orbits; touch one to open it, **TOUR** shows all scanned ones one after the other. Below it the signals: stations, installations, megaships, beacons, carriers, mining sites, conflict zones |
 | BODIES | list of stars, planets, moons, and signals; touch a row to open it |
-| MATS | materials, rarest first, each with the best body to collect it |
-| FORCES | controlling faction, population, and Powerplay: power, control, reinforcement against undermining, rivals |
+| MATS | materials, rarest first, each with the best body to collect it; the colors show the rarity |
+| FORCES | superpower with one of its ships, controlling faction, population, and Powerplay: power, control, reinforcement against undermining, rivals |
 | VALUE | what your scans are worth, and what mapping would add |
 | SETUP | as on the other firmware: Wi-Fi, PC, brightness, sounds, themes, upside down |
 
@@ -46,6 +47,11 @@ to the next body, and a touch anywhere else goes back.
 
 ![forces](../img/crowpanel-info-forces.png)
 
+![station](../img/crowpanel-info-station.png)
+
+The models are drawn in the style of the game. EDDiscovery does not tell the type of a
+station, so every one is a Coriolis.
+
 The map shows the order of the bodies, not their real distances and positions.
 
 ## What EDDiscovery does not tell
@@ -54,6 +60,9 @@ The map shows the order of the bodies, not their real distances and positions.
   knows nothing about as question marks around the map. They turn into planets
   when you scan them: with the FSS scanner, at a nav beacon (all at once), or by
   flying close.
+- If the game already knew a system completely, it does not report the bodies again,
+  not even in the FSS scanner. The panel notices that from the honk (100%) and
+  points to the nav beacon, if there is one.
 - Where a station is, and of which type. In a list of several signals it does not
   tell stations from installations. If there are very many signals, it only
   tells their number. Signals that disappear after some minutes are not shown.
@@ -91,6 +100,7 @@ Wi-Fi, SETUP, themes, text, sounds, and the drivers are compiled from
 | `ui.c` | pages, hyperspace, and arrival |
 | `globe.c`, `painter.c` | planets and stars, painted in the background |
 | `fx.c` | star field, corona, orbits, tunnel |
+| `solid.c`, `models.c` | shaded 3D models of stations, ships, and signals |
 | `canvas.c` | draws frames in strips in fast memory |
 
 Drawing into the frame buffer in PSRAM was too slow for animations. `canvas.c`

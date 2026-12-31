@@ -442,8 +442,14 @@ static bool ends_with(const char *text, const char *end) {
 
 /* The scan only counts: the game names bodies when they are scanned. */
 static void count_bodies(system_info_t *info) {
-    info->expected_bodies = ends_with(info->honk_text, info->name)
-                                ? second_number(info->honk_text) : 0;
+    bool honked = ends_with(info->honk_text, info->name);
+    bool completed = ends_with(info->all_found_text, info->name);
+    info->expected_bodies = honked      ? second_number(info->honk_text)
+                            : completed ? atoi(info->all_found_text) : 0;
+    /* "Progress: 100,0%, ..." */
+    const char *progress = info->honk_text;
+    while (*progress && !isdigit((unsigned char)*progress)) ++progress;
+    info->all_found = completed || (honked && atoi(progress) >= 100);
 }
 
 /* Fleet carriers end with an ID like "K2K-N9M", squadron carriers with a tag. */
@@ -788,6 +794,11 @@ static message_result_t parse_journal(system_info_t *info, json_t *json,
                 strlcpy(info->honk_text, text, sizeof(info->honk_text));
                 count_bodies(info);
                 changed = true;
+            } else if (!strcmp(type, "Journal.FSSAllBodiesFound") && !jumps) {
+                strlcpy(info->all_found_text, text,
+                        sizeof(info->all_found_text));
+                count_bodies(info);
+                changed = true;
             } else if (!strcmp(type, "Journal.StartJump") && !started &&
                        strstr(text, " class ")) { /* not to supercruise */
                 started = true;
@@ -842,6 +853,15 @@ bool system_info_politics(const system_info_t *info) {
 int system_info_missing(const system_info_t *info) {
     int missing = info->expected_bodies - info->body_count;
     return missing > 0 ? missing : 0;
+}
+
+beacon_t system_info_nav_beacon(const system_info_t *info) {
+    for (int i = 0; i < info->place_count; ++i)
+        if (contains(info->places[i].name, "nav beacon") ||
+            contains(info->places[i].name, "navigation beacon"))
+            return BEACON_PRESENT;
+    return !info->place_count && info->signal_count ? BEACON_UNKNOWN
+                                                    : BEACON_NONE;
 }
 
 int system_info_find_body(const system_info_t *info, int id) {
