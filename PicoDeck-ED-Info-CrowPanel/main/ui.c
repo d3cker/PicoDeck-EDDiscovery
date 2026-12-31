@@ -10,6 +10,7 @@
 #include "gfx.h"
 #include "painter.h"
 #include "setup_ui.h"
+#include "solid.h"
 
 #define TAB_TOP 428
 #define CONTENT_TOP 53
@@ -19,6 +20,9 @@
 #define VISIT_MS 8000u
 #define VISIT_TOUCH_MS 10000u
 #define CALLOUT_MS 3000u
+/* The hint takes turns with the signals. */
+#define HINT_CYCLE_MS 15000u
+#define HINT_MS 5000u
 #define ARRIVAL_MS 11000u
 #define ARRIVAL_READ_MS 4000u
 #define HYPERSPACE_LIMIT_MS 90000u
@@ -104,6 +108,7 @@ static int s_best_body[ELEMENT_COUNT];
 static float s_best_percent[ELEMENT_COUNT];
 static int s_elements[ELEMENT_COUNT];
 static int s_element_count;
+static int s_first_material; /* on the page MATERIALS */
 static int s_by_value[MAX_BODIES];
 static int s_value_count;
 static int64_t s_value_total, s_value_possible;
@@ -668,6 +673,33 @@ static void list_places(char *text, size_t capacity) {
                  s_info->signal_count);
 }
 
+/* Bodies without data. The class of the main star is enough for the map. */
+static int unscanned(void) {
+    int total = s_info->expected_bodies > s_info->body_count
+                    ? s_info->expected_bodies : s_info->body_count;
+    bool class_only = s_main_star >= 0 && s_info->bodies[s_main_star].class_only;
+    int count = total - s_scanned - (class_only ? 1 : 0);
+    return count > 0 ? count : 0;
+}
+
+/* What the pilot can do to get the missing data; NULL if nothing is missing. */
+static const char *scan_hint(void) {
+    if (!s_info->expected_bodies)
+        return s_scanned > 1 ? NULL : "HONK TO COUNT THE BODIES";
+    if (!unscanned()) return NULL;
+    beacon_t beacon = system_info_nav_beacon(s_info);
+    /* The game does not report bodies again that it knew before. */
+    if (s_info->all_found)
+        return beacon == BEACON_PRESENT
+                   ? "THE GAME KNOWS THEM, SCAN THE NAV BEACON FOR THEIR DATA"
+               : beacon == BEACON_UNKNOWN
+                   ? "THE GAME KNOWS THEM, LOOK FOR A NAV BEACON TO GET THE DATA"
+                   : "THE GAME KNOWS THEM, BUT DID NOT REPORT THEIR DATA";
+    return beacon == BEACON_PRESENT
+               ? "SCAN THEM WITH THE FSS SCANNER OR THE NAV BEACON"
+               : "SCAN THEM WITH THE FSS SCANNER";
+}
+
 static void draw_system(void) {
     fx_starfield(s_now, TAB_TOP);
     draw_contacts();
@@ -728,17 +760,18 @@ static void draw_system(void) {
     }
     if (hidden(352, TAB_TOP)) return;
     fx_shade(0, 352, LCD_WIDTH, TAB_TOP - 352, 20);
+    const char *hint = scan_hint();
+    bool signals = s_info->place_count || s_info->signal_count;
     if (hidden(356, 376)) {
         /* Not in this strip */
-    } else if (s_info->place_count || s_info->signal_count) {
+    } else if (hint && (!signals || s_now % HINT_CYCLE_MS < HINT_MS)) {
+        gfx_text(16, 358, hint, 2, COLOR_ACCENT);
+    } else if (signals) {
         static char places[1024];
         list_places(places, sizeof(places));
         gfx_text(16, 358, "SIGNALS", 2, COLOR_MUTED);
         value_scroll(112, 358, 672, places, COLOR_DETAIL);
-    } else if (!s_scanned && s_info->expected_bodies != 1)
-        gfx_text(16, 358, s_info->expected_bodies
-                              ? "SCAN THEM WITH THE FSS SCANNER OR A NAV BEACON"
-                              : "HONK TO COUNT THE BODIES", 2, COLOR_MUTED);
+    }
     char value[16];
     format_credits(value, sizeof(value), s_value_total);
     strcat(value, " CR");
@@ -892,17 +925,47 @@ static void draw_body(void) {
 #define ROW_HEIGHT 52
 #define ROWS 7
 
+static model_t place_model(const place_t *place) {
+    static const char *const ports[] = {
+        " Port", " Dock", " Terminal", " Hub", " Orbital", " Ring", " Station", " City",
+        " Gateway", " Enterprise",
+    };
+    switch (place->kind) {
+    case PLACE_STATION: return MODEL_STATION;
+    case PLACE_MEGASHIP:
+        return strstr(place->name, "Tanker") ? MODEL_TANKER
+               : strstr(place->name, "Hauler") || strstr(place->name, "Cargo")
+                   ? MODEL_HAULER : MODEL_LINER;
+    case PLACE_BEACON: return MODEL_BEACON;
+    case PLACE_CARRIER: return MODEL_CARRIER;
+    case PLACE_MINING: return MODEL_ASTEROIDS;
+    case PLACE_CONFLICT: return MODEL_BATTLE;
+    default: break;
+    }
+    /* The kind is not known, but such a name is usually a station. */
+    for (size_t i = 0; i < sizeof(ports) / sizeof(ports[0]); ++i) {
+        size_t length = strlen(place->name), end = strlen(ports[i]);
+        if (length > end && !strcasecmp(place->name + length - end, ports[i]))
+            return MODEL_STATION;
+    }
+    return MODEL_INSTALLATION;
+}
+
+/* NULL: not painted yet */
+static void draw_icon(const uint16_t *icon, int x, int y, int width, int height) {
+    for (int line = 0; icon && line < height; ++line, icon += width) {
+        if (hidden(y + line, y + line + 1)) continue;
+        uint16_t *pixel = fx_pixel_address(x, y + line);
+        for (int i = 0; i < width; ++i)
+            if (icon[i] != ICON_EMPTY) pixel[i] = icon[i];
+    }
+}
+
 static void draw_place_row(const place_t *place, int y) {
     gfx_rect(12, y, 700, ROW_HEIGHT - 6, COLOR_PANEL);
-    int cx = 38, cy = y + 23;
-    for (int side = -1; side <= 1; side += 2) {
-        fx_line(cx - 13, cy, cx, cy + side * 13, COLOR_DETAIL, 32);
-        fx_line(cx, cy + side * 13, cx + 13, cy, COLOR_DETAIL, 32);
-        fx_line(cx - 13, cy, cx, cy + side * 5, COLOR_DETAIL, 18);
-        fx_line(cx, cy + side * 5, cx + 13, cy, COLOR_DETAIL, 18);
-    }
-    text_fit(66, y + 5, 520, place->name, 3, COLOR_WHITE);
-    gfx_text(66, y + 29, PLACE_KINDS[place->kind].name, 2, COLOR_DETAIL);
+    draw_icon(solid_icon(place_model(place)), 14, y + 1, ICON_WIDTH, ICON_HEIGHT);
+    text_fit(72, y + 5, 520, place->name, 3, COLOR_WHITE);
+    gfx_text(72, y + 29, PLACE_KINDS[place->kind].name, 2, COLOR_DETAIL);
     if (place->count > 1) {
         char text[16];
         snprintf(text, sizeof(text), "X %d", place->count);
@@ -913,7 +976,7 @@ static void draw_place_row(const place_t *place, int y) {
 /* Bodies, then signals, then a note about what is not scanned */
 static int row_count(void) {
     return s_info->body_count + s_info->place_count +
-           (system_info_missing(s_info) ? 1 : 0);
+           (unscanned() ? 1 : 0);
 }
 
 static void draw_bodies(void) {
@@ -960,15 +1023,20 @@ static void draw_bodies(void) {
         if (body->mapped) x = pill(x, y + 11, "MAP", COLOR_GOOD);
         else if (body->biological) x = pill(x, y + 11, "LIFE", COLOR_GOOD);
     }
-    int missing = system_info_missing(s_info);
+    int missing = system_info_missing(s_info), without = unscanned();
     int free_row = s_info->body_count + s_info->place_count - s_first_row;
-    if (missing && free_row >= 0 && free_row < ROWS) {
+    if (without && free_row >= 0 && free_row < ROWS) {
         char text[48];
         int y = ROW_TOP + free_row * ROW_HEIGHT;
-        snprintf(text, sizeof(text), "%d MORE FOUND, NOT SCANNED YET", missing);
+        if (missing)
+            snprintf(text, sizeof(text), s_info->all_found
+                         ? "%d MORE KNOWN, WITHOUT DATA"
+                         : "%d MORE FOUND, NOT SCANNED YET", missing);
+        else
+            snprintf(text, sizeof(text), "%d WITHOUT DATA", without);
         gfx_text(16, y + 5, text, 2, COLOR_DETAIL);
-        gfx_text(16, y + 25, "SCAN THEM WITH THE FSS SCANNER OR A NAV BEACON", 2,
-                 COLOR_MUTED);
+        const char *hint = scan_hint();
+        if (hint) gfx_text(16, y + 25, hint, 2, COLOR_MUTED);
     }
     bool more = s_first_row + ROWS < row_count();
     button(&BUTTON_UP, "UP", s_first_row ? COLOR_ACCENT : COLOR_MUTED, false);
@@ -978,8 +1046,64 @@ static void draw_bodies(void) {
 /* ---- MATERIALS ---------------------------------------------------------- */
 
 #define CELL_WIDTH 262
-#define CELL_HEIGHT 45
+#define CELL_TOP 80
+#define CELL_HEIGHT 43
 #define CELL_ROWS 8
+#define CELLS (3 * CELL_ROWS)
+static const area_t BUTTON_MORE_MATERIALS = {640, 55, 148, 23};
+
+/* Small pictures: what the material could look like, in its own color */
+static const struct {
+    shape_t shape;
+    rgb_t color;
+} MATERIAL_LOOKS[ELEMENT_COUNT] = { /* in the order of g_elements */
+    {SHAPE_NUGGET, {74, 76, 86}},      /* carbon: coal */
+    {SHAPE_CRYSTALS, {214, 76, 60}},   /* phosphorus, the red kind */
+    {SHAPE_CRYSTALS, {244, 220, 50}},  /* sulphur */
+    {SHAPE_NUGGET, {158, 104, 84}},    /* iron with rust */
+    {SHAPE_NUGGET, {196, 188, 160}},   /* nickel */
+    {SHAPE_NUGGET, {168, 174, 190}},   /* rhenium */
+    {SHAPE_CUBES, {98, 106, 128}},     /* lead */
+    {SHAPE_CRYSTALS, {112, 150, 200}}, /* vanadium */
+    {SHAPE_CUBES, {206, 216, 230}},    /* chromium */
+    {SHAPE_NUGGET, {176, 134, 150}},   /* manganese */
+    {SHAPE_CRYSTALS, {166, 190, 210}}, /* zinc */
+    {SHAPE_CUBES, {176, 176, 170}},    /* germanium */
+    {SHAPE_NUGGET, {124, 142, 124}},   /* arsenic */
+    {SHAPE_GEM, {190, 232, 250}},      /* zirconium: zircon */
+    {SHAPE_CRYSTALS, {126, 122, 230}}, /* niobium */
+    {SHAPE_CUBES, {146, 160, 176}},    /* molybdenum */
+    {SHAPE_NUGGET, {240, 180, 60}},    /* cadmium, as the yellow paint */
+    {SHAPE_NUGGET, {218, 216, 210}},   /* tin */
+    {SHAPE_CUBES, {118, 116, 124}},    /* tungsten */
+    {SHAPE_DROPS, {204, 214, 228}},    /* mercury */
+    {SHAPE_CRYSTALS, {140, 98, 72}},   /* boron */
+    {SHAPE_CRYSTALS, {222, 214, 188}}, /* yttrium */
+    {SHAPE_GEM, {110, 240, 150}},      /* technetium: radioactive */
+    {SHAPE_GEM, {226, 40, 76}},        /* ruthenium, like a ruby */
+    {SHAPE_CRYSTALS, {206, 62, 40}},   /* selenium */
+    {SHAPE_CRYSTALS, {212, 190, 140}}, /* tellurium */
+    {SHAPE_GEM, {104, 164, 255}},      /* polonium: glows blue */
+    {SHAPE_CRYSTALS, {188, 200, 220}}, /* antimony */
+};
+
+/* What the colors mean, and the way to the rest of the list */
+static void draw_rarity_legend(void) {
+    static const char *const names[] = {"", "VERY COMMON", "COMMON", "STANDARD", "RARE"};
+    if (hidden(CONTENT_TOP, CELL_TOP)) return;
+    gfx_text(8, 60, "RARITY", 2, COLOR_MUTED);
+    for (int grade = 4, x = 96; grade >= 1; --grade) {
+        gfx_rect(x, 59, 16, 16, grade_color(grade));
+        gfx_text(x + 22, 60, names[grade], 2, COLOR_WHITE);
+        x += 22 + gfx_text_width(names[grade], 2) + 18;
+    }
+    if (s_element_count <= CELLS) return;
+    const area_t *area = &BUTTON_MORE_MATERIALS;
+    gfx_rect(area->x, area->y, area->width, area->height, COLOR_PANEL);
+    gfx_outline(area->x, area->y, area->width, area->height, 2, COLOR_ACCENT);
+    gfx_text_centered(area->x, area->y + 5, area->width,
+                      s_first_material ? "PAGE 2 OF 2" : "PAGE 1 OF 2", 2, COLOR_ACCENT);
+}
 
 static void draw_materials(void) {
     fx_starfield(s_now, TAB_TOP);
@@ -987,78 +1111,50 @@ static void draw_materials(void) {
         waiting("NO MATERIALS KNOWN HERE", "SCAN A PLANET YOU CAN LAND ON");
         return;
     }
-    for (int n = 0; n < s_element_count && n < 3 * CELL_ROWS; ++n) {
-        int element = s_elements[n];
+    draw_rarity_legend();
+    for (int n = 0; n < CELLS && s_first_material + n < s_element_count; ++n) {
+        int element = s_elements[s_first_material + n];
         const body_t *body = &s_info->bodies[s_best_body[element]];
         uint16_t color = grade_color(g_elements[element].grade);
-        int x = 8 + n / CELL_ROWS * CELL_WIDTH, y = 60 + n % CELL_ROWS * CELL_HEIGHT;
+        int x = 8 + n / CELL_ROWS * CELL_WIDTH, y = CELL_TOP + n % CELL_ROWS * CELL_HEIGHT;
         if (hidden(y, y + CELL_HEIGHT)) continue;
-        gfx_rect(x, y, CELL_WIDTH - 6, CELL_HEIGHT - 5, COLOR_PANEL);
-        gfx_rect(x, y, 42, CELL_HEIGHT - 5, color);
-        gfx_text_centered(x, y + 10, 42, g_elements[element].symbol, 3, COLOR_BLACK);
+        gfx_rect(x, y, CELL_WIDTH - 6, CELL_HEIGHT - 4, COLOR_PANEL);
+        gfx_rect(x, y, 42, CELL_HEIGHT - 4, color);
+        gfx_text_centered(x, y + 9, 42, g_elements[element].symbol, 3, COLOR_BLACK);
         char text[48];
         snprintf(text, sizeof(text), "%.1f%%", s_best_percent[element]);
         gfx_text(x + 50, y + 4, g_elements[element].name, 2, color);
         gfx_text(x + CELL_WIDTH - 12 - gfx_text_width(text, 2), y + 4, text, 2,
                  COLOR_WHITE);
-        gfx_text_clipped(x + 50, y + 22, body->name, 2, COLOR_MUTED, x + 50, 200,
+        gfx_text_clipped(x + 50, y + 22, body->name, 2, COLOR_MUTED, x + 50, 168,
                          false);
+        draw_icon(solid_material(element), x + CELL_WIDTH - 10 - MATERIAL_WIDTH, y + 17,
+                  MATERIAL_WIDTH, MATERIAL_HEIGHT);
     }
 }
 
 /* ---- FORCES ------------------------------------------------------------- */
 
-/* A turning wire figure; each superpower has its own. */
-typedef enum { SOLID_TETRA, SOLID_CUBE, SOLID_OCTA, SOLID_CUBOCTA } solid_t;
+typedef struct {
+    model_t ship;
+    const char *before, *name, *after; /* one sentence */
+} side_t;
 
-static void draw_solid(solid_t solid, int cx, int cy, int size) {
-    static const int8_t tetra[] = {1, 1, 1, 1, -1, -1, -1, 1, -1, -1, -1, 1};
-    static const int8_t cube[] = {1, 1, 1, 1, 1, -1, 1, -1, 1, 1, -1, -1,
-                                  -1, 1, 1, -1, 1, -1, -1, -1, 1, -1, -1, -1};
-    static const int8_t octa[] = {2, 0, 0, -2, 0, 0, 0, 2, 0, 0, -2, 0,
-                                  0, 0, 2, 0, 0, -2};
-    /* Cuboctahedron */
-    static const int8_t cubocta[] = {1, 1, 0, 1, -1, 0, -1, 1, 0, -1, -1, 0,
-                                     1, 0, 1, 1, 0, -1, -1, 0, 1, -1, 0, -1,
-                                     0, 1, 1, 0, 1, -1, 0, -1, 1, 0, -1, -1};
-    const int8_t *points = tetra;
-    int count = 4, edge = 8, scale = 640; /* edge: square of its length */
-    if (solid == SOLID_CUBE)
-        points = cube, count = 8, edge = 4, scale = 620;
-    else if (solid == SOLID_OCTA)
-        points = octa, count = 6, edge = 8, scale = 520;
-    else if (solid == SOLID_CUBOCTA)
-        points = cubocta, count = 12, edge = 2, scale = 760;
-    int a = (int)(s_now / 14u), b = (int)(s_now / 23u);
-    int sa = fx_sin(a), ca = fx_cos(a), sb = fx_sin(b), cb = fx_cos(b);
-    int px[12], py[12], pz[12];
-    for (int i = 0; i < count; ++i) {
-        int x = points[i * 3] * scale, y = points[i * 3 + 1] * scale;
-        int z = points[i * 3 + 2] * scale;
-        int x1 = (x * ca - z * sa) / 1024, z1 = (x * sa + z * ca) / 1024;
-        int y1 = (y * cb - z1 * sb) / 1024;
-        pz[i] = (y * sb + z1 * cb) / 1024;
-        px[i] = cx + x1 * size / 1024;
-        py[i] = cy + y1 * size / 1024;
-    }
-    for (int i = 0; i < count; ++i) {
-        for (int j = i + 1; j < count; ++j) {
-            int dx = points[i * 3] - points[j * 3];
-            int dy = points[i * 3 + 1] - points[j * 3 + 1];
-            int dz = points[i * 3 + 2] - points[j * 3 + 2];
-            if (dx * dx + dy * dy + dz * dz != edge) continue;
-            unsigned light = pz[i] + pz[j] > 0 ? 32 : 13;
-            fx_line(px[i], py[i], px[j], py[j], COLOR_ACCENT, light);
-            fx_line(px[i] + 1, py[i], px[j] + 1, py[j], COLOR_ACCENT, light);
-        }
-        fx_ball(px[i], py[i], 4, COLOR_DETAIL, true);
-    }
-    /* Projector */
-    for (int i = 0; i < 3; ++i)
-        fx_ellipse(cx, cy + size * 5 / 4, size * (3 - i) / 3, size * (3 - i) / 14,
-                   COLOR_ACCENT, (unsigned)(10 + 8 * i), 1);
-    for (int i = -3; i <= 3; ++i)
-        fx_line(cx, cy + size * 5 / 4, cx + i * size / 4, cy + size / 2, COLOR_ACCENT, 3);
+static side_t side_of_system(void) {
+    static const char belongs[] = "BELONGS TO THE";
+    const char *side = s_info->allegiance;
+    if (!strcmp(side, "Federation"))
+        return (side_t){MODEL_FEDERATION, belongs, "FEDERATION", "SUPERPOWER"};
+    if (!strcmp(side, "Empire"))
+        return (side_t){MODEL_EMPIRE, belongs, "EMPIRE", "SUPERPOWER"};
+    if (!strcmp(side, "Alliance"))
+        return (side_t){MODEL_ALLIANCE, belongs, "ALLIANCE", "SUPERPOWER"};
+    if (!strcmp(side, "Independent"))
+        return (side_t){MODEL_INDEPENDENT, "THIS SYSTEM IS", "INDEPENDENT",
+                        "OF ALL SUPERPOWERS"};
+    if (!side[0] || !strcmp(side, "None"))
+        return (side_t){MODEL_ASTEROIDS, "THIS SYSTEM IS", "NOT INHABITED", ""};
+    return (side_t){MODEL_INDEPENDENT, "BELONGS TO", side, ""};
 }
 
 static void format_count(char *text, size_t size, int64_t count) {
@@ -1136,17 +1232,15 @@ static void rival_names(char *names, size_t size) {
 
 static void draw_forces(void) {
     fx_starfield(s_now, TAB_TOP);
-    const char *side = s_info->allegiance;
-    draw_solid(!strcmp(side, "Federation") ? SOLID_CUBE
-               : !strcmp(side, "Empire")   ? SOLID_OCTA
-               : !strcmp(side, "Alliance") ? SOLID_CUBOCTA : SOLID_TETRA,
-               150, 166, 82);
-    if (!hidden(286, 312))
-        gfx_text_centered(20, 288, 260,
-                          s_info->allegiance[0] ? s_info->allegiance : "NOBODY", 3,
-                          COLOR_ACCENT);
+    solid_draw();
+    if (!hidden(236, 322)) {
+        side_t side = side_of_system();
+        gfx_text_centered(10, 240, 280, side.before, 2, COLOR_MUTED);
+        gfx_text_centered(10, 262, 280, side.name, 3, COLOR_ACCENT);
+        gfx_text_centered(10, 290, 280, side.after, 2, COLOR_MUTED);
+    }
     if (!hidden(56, 116)) {
-        gfx_text(310, 60, "IN CONTROL", 2, COLOR_MUTED);
+        gfx_text(310, 60, "FACTION IN CONTROL", 2, COLOR_MUTED);
         text_fit(310, 78, 474, s_info->faction[0] ? s_info->faction : "NOBODY", 4,
                  COLOR_WHITE);
     }
@@ -1176,6 +1270,15 @@ static void draw_forces(void) {
 
 /* ---- Station or another signal ------------------------------------------ */
 
+static void show_place_model(void) {
+    model_t model = place_model(&s_info->places[s_place_shown]);
+    /* Long ones may be larger, as they are flat. */
+    int size = model == MODEL_STATION || model == MODEL_ASTEROIDS ? 128
+               : model == MODEL_BEACON ? 148 : 178;
+    solid_prepare(model, LCD_WIDTH / 2, model == MODEL_CARRIER ? 206 : 190, size,
+                  since(s_place_since));
+}
+
 static void draw_place(void) {
     const place_t *place = &s_info->places[s_place_shown];
     const int cx = LCD_WIDTH / 2, cy = 178;
@@ -1188,9 +1291,8 @@ static void draw_place(void) {
             fx_ellipse(cx, cy, radius, radius * 45 / 100, COLOR_DETAIL,
                        (unsigned)(20 - phase * 20 / 2700), 1);
         }
-        draw_solid(place->kind <= PLACE_OTHER ? SOLID_CUBOCTA : SOLID_OCTA, cx, cy,
-                   104);
     }
+    solid_draw();
     if (hidden(330, TAB_TOP)) return;
     int scale = 6;
     while (scale > 2 && gfx_text_width(place->name, scale) > LCD_WIDTH - 32) --scale;
@@ -1569,8 +1671,15 @@ void ui_touch(int x, int y) {
         }
         break;
     case TAB_MATERIALS: {
-        int n = (x - 8) / CELL_WIDTH * CELL_ROWS + (y - 60) / CELL_HEIGHT;
-        if (y >= 60 && (y - 60) / CELL_HEIGHT < CELL_ROWS && n < s_element_count) {
+        if (y < CELL_TOP) {
+            /* The button is small, so everything beside the legend counts. */
+            if (x >= BUTTON_MORE_MATERIALS.x - 20 && s_element_count > CELLS)
+                s_first_material = s_first_material ? 0 : CELLS;
+            break;
+        }
+        int row = (y - CELL_TOP) / CELL_HEIGHT;
+        int n = s_first_material + (x - 8) / CELL_WIDTH * CELL_ROWS + row;
+        if (row < CELL_ROWS && x < 8 + 3 * CELL_WIDTH && n < s_element_count) {
             open_body(s_best_body[s_elements[n]]);
             s_show_materials = true;
         }
@@ -1595,7 +1704,7 @@ static void prepare_scene(void) {
         strcpy(s_system, s_info->name);
         s_system_since = s_now;
         s_detail = s_place_shown = -1;
-        s_first_row = 0;
+        s_first_row = s_first_material = 0;
         s_discovery_played = false;
         stop_tour();
         if (!first) {
@@ -1634,6 +1743,28 @@ static void prepare_scene(void) {
     }
 }
 
+static void make_material_icons(void) {
+    for (int n = 0; n < s_element_count; ++n) {
+        int element = s_elements[n];
+        if (solid_material(element)) continue;
+        solid_make_material(element, MATERIAL_LOOKS[element].shape,
+                            MATERIAL_LOOKS[element].color);
+        return;
+    }
+}
+
+/* One picture in each frame, for the rows that are visible */
+static void make_icons(void) {
+    for (int row = 0; row < ROWS; ++row) {
+        int i = place_in_order(s_first_row + row - s_info->body_count);
+        if (i < 0) continue;
+        model_t model = place_model(&s_info->places[i]);
+        if (solid_icon(model)) continue;
+        solid_make_icon(model);
+        return;
+    }
+}
+
 void ui_prepare(uint64_t now_ms) {
     s_now = (uint32_t)now_ms;
     if (s_place_shown >= s_info->place_count) s_place_shown = -1;
@@ -1642,6 +1773,7 @@ void ui_prepare(uint64_t now_ms) {
         scan_changed();
     }
     if (s_first_row && s_first_row >= row_count()) s_first_row = 0;
+    if (s_first_material >= s_element_count) s_first_material = 0;
     prepare_scene();
     visit_new_place();
     if (s_place_shown >= 0 && s_place_visit && since(s_place_since) >= VISIT_MS)
@@ -1669,7 +1801,13 @@ void ui_prepare(uint64_t now_ms) {
         s_visit = false;
         s_detail = -1;
     }
-    if (s_detail >= 0) want_globe(&s_info->bodies[s_detail], 120);
+    if (s_place_shown >= 0)
+        show_place_model();
+    else if (s_detail >= 0) want_globe(&s_info->bodies[s_detail], 120);
+    else if (s_tab == TAB_FORCES)
+        solid_prepare(side_of_system().ship, 150, 144, 104, s_now);
+    else if (s_tab == TAB_BODIES) make_icons();
+    else if (s_tab == TAB_MATERIALS) make_material_icons();
     else if (s_tab == TAB_SYSTEM) place_bodies();
 }
 

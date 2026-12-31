@@ -18,8 +18,10 @@ idf_component_register(
         globe.c
         json.c
         messages.c
+        models.c
         no_keyboard.c
         painter.c
+        solid.c
         system_info.c
         ui.c
         # Shared with the other CrowPanel firmware.

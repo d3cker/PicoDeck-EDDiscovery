@@ -104,6 +104,7 @@ typedef struct {
     char station_faction[64];
     char star_class[8];    /* of the star that the ship arrived at */
     int expected_bodies;   /* from the discovery scan, 0 if unknown */
+    bool all_found;        /* the FSS scanner has nothing left to find */
 
     /* From the journal entry of the jump into a system. It can arrive before
      * the rest of the data; system_info_politics() checks that it fits. */
@@ -122,6 +123,8 @@ typedef struct {
     char start_text[96];
     /* Text of the last discovery scan: number of bodies and system */
     char honk_text[128];
+    /* "12 @ Njikan", when the FSS scanner found the last one */
+    char all_found_text[64];
     /* Signals of the next system: they are reported before the arrival. */
     char early_signals[700];
     int signal_count;      /* EDDiscovery leaves out the names if it is high */
@@ -156,6 +159,10 @@ message_result_t system_info_handle_json(system_info_t *info, const char *json,
 bool system_info_politics(const system_info_t *info);
 /* Bodies that the discovery scan counted, but of which nothing is known. */
 int system_info_missing(const system_info_t *info);
+/* A nav beacon has the data of all bodies. BEACON_UNKNOWN: EDDiscovery did not
+ * name the signals of this system. */
+typedef enum { BEACON_NONE = 0, BEACON_UNKNOWN, BEACON_PRESENT } beacon_t;
+beacon_t system_info_nav_beacon(const system_info_t *info);
 /* -1 if there is none. */
 int system_info_find_body(const system_info_t *info, int id);
 const body_t *system_info_main_star(const system_info_t *info);
