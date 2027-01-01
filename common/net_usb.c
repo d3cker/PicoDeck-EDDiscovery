@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "class/net/ncm.h"
 #include "dhserver.h"
 #include "lwip/etharp.h"
 #include "lwip/init.h"
@@ -148,4 +149,43 @@ void tud_network_init_cb(void) {
         pbuf_free(s_received_frame);
         s_received_frame = NULL;
     }
+}
+
+/*
+ * Since the Windows 11 update KB5124008 (September 2026), the network driver of
+ * Windows refuses to start the adapter (code 10) if the divisors in the NTB
+ * parameters are below 4. The pinned TinyUSB reports 1, although it aligns all
+ * packets to 4 bytes. So it can just as well report 4, as newer versions do
+ * (hathach/tinyusb#3914).
+ *
+ * The linker sends all calls of tud_control_xfer() here, see
+ * picodeck_common.cmake.
+ */
+#define SMALLEST_DIVISOR 4u
+
+bool __real_tud_control_xfer(uint8_t rhport,
+                             tusb_control_request_t const *request,
+                             void *buffer, uint16_t length);
+bool __wrap_tud_control_xfer(uint8_t rhport,
+                             tusb_control_request_t const *request,
+                             void *buffer, uint16_t length);
+
+bool __wrap_tud_control_xfer(uint8_t rhport,
+                             tusb_control_request_t const *request,
+                             void *buffer, uint16_t length) {
+    static ntb_parameters_t parameters; /* must stay valid during the transfer */
+    if (request->bmRequestType_bit.type == TUSB_REQ_TYPE_CLASS &&
+        request->bmRequestType_bit.direction == TUSB_DIR_IN &&
+        request->bRequest == NCM_GET_NTB_PARAMETERS &&
+        length == sizeof(parameters)) {
+        memcpy(&parameters, buffer, sizeof(parameters));
+        /* What the Pico sends must be aligned like that. */
+        if (parameters.wNdbInDivisor < SMALLEST_DIVISOR &&
+            parameters.wNdbInAlignment % SMALLEST_DIVISOR == 0)
+            parameters.wNdbInDivisor = SMALLEST_DIVISOR;
+        if (parameters.wNdbOutDivisor < SMALLEST_DIVISOR)
+            parameters.wNdbOutDivisor = SMALLEST_DIVISOR;
+        buffer = &parameters;
+    }
+    return __real_tud_control_xfer(rhport, request, buffer, length);
 }

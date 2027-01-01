@@ -20,6 +20,9 @@ function(picodeck_add_common target websocket_rx_capacity websocket_chunk_size)
         WEBSOCKET_CLIENT_SEND_CHUNK_SIZE=${websocket_chunk_size}
     )
 
+    # See the end of net_usb.c.
+    target_link_options(${target} PRIVATE "LINKER:--wrap=tud_control_xfer")
+
     target_link_libraries(${target} PRIVATE
         pico_rand
         pico_unique_id
