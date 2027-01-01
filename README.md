@@ -184,6 +184,9 @@ separately. The Display exposes only its network function.
 
 ### Troubleshooting both Pico USB adapters
 
+- If Device Manager shows **code 10** for the PicoDeck network adapter, flash a
+  release after v0.3.0. Since the Windows 11 update KB5124008 (September 2026),
+  Windows does not start the adapter with the older images.
 - If only one Pico works, check `Get-NetIPAddress` in PowerShell. The host
   addresses must be different: `.7.2` and `.8.2`.
 - If an adapter says *Unidentified network*, that is normal. It is a private
