@@ -11,6 +11,14 @@
 static const char *TAG = "settings";
 static const char *NAMESPACE = "picodeck";
 
+/* The second byte has different effects on Ship. Keep the saved switches
+ * independent when changing firmware on the same board. */
+#ifdef SHIP_PANEL
+#define EXTRA_SOUNDS "ship_sfx"
+#else
+#define EXTRA_SOUNDS "sound_groups2"
+#endif
+
 settings_t g_settings;
 
 static void load_string(nvs_handle_t nvs, const char *key, char *value,
@@ -54,7 +62,7 @@ void settings_load(void) {
         g_settings.sound_speaker = value != 0;
     if (nvs_get_u8(nvs, "sound_groups", &value) == ESP_OK)
         g_settings.sound_groups = (g_settings.sound_groups & 0xff00u) | value;
-    if (nvs_get_u8(nvs, "sound_groups2", &value) == ESP_OK)
+    if (nvs_get_u8(nvs, EXTRA_SOUNDS, &value) == ESP_OK)
         g_settings.sound_groups =
             (g_settings.sound_groups & 0xffu) | (uint16_t)(value << 8);
     if (nvs_get_u8(nvs, "upside_down", &value) == ESP_OK)
@@ -94,8 +102,7 @@ void settings_save(void) {
             error = nvs_set_u8(nvs, "sound_groups",
                                g_settings.sound_groups & 0xffu);
         if (error == ESP_OK)
-            error = nvs_set_u8(nvs, "sound_groups2",
-                               g_settings.sound_groups >> 8);
+            error = nvs_set_u8(nvs, EXTRA_SOUNDS, g_settings.sound_groups >> 8);
         if (error == ESP_OK)
             error = nvs_set_u8(nvs, "upside_down", g_settings.upside_down);
         if (error == ESP_OK)

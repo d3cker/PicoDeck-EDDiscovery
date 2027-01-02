@@ -223,6 +223,16 @@ static const struct {
     int group;
     sound_t sample;
 } SOUND_SWITCHES[] = {
+#if defined(SHIP_PANEL)
+    {"ALL SOUNDS", -1, SOUND_FLIGHT},
+    {"TOUCH", SOUND_GROUP_TOUCH, SOUND_TOUCH},
+    {"SHIP", SOUND_GROUP_FLIGHT, SOUND_FLIGHT},
+    {"DRIVE", SOUND_GROUP_DRIVE, SOUND_DRIVE},
+    {"POWER", SOUND_GROUP_POWER, SOUND_POWER},
+    {"CORE", SOUND_GROUP_CORE, SOUND_CORE},
+    {"BAYS", SOUND_GROUP_BAYS, SOUND_BAYS},
+    {"GUNS / UTILITY", SOUND_GROUP_GUNS, SOUND_GUNS},
+#else
     {"ALL SOUNDS", -1, SOUND_ROUTE},
     {"TOUCH", SOUND_GROUP_TOUCH, SOUND_TOUCH},
 #if !SETUP_FULL_PANEL
@@ -236,6 +246,7 @@ static const struct {
     {"OVERHEAT", SOUND_GROUP_OVERHEAT, SOUND_OVERHEAT},
     {"DANGER", SOUND_GROUP_DANGER, SOUND_DANGER},
     {"INTERDICT", SOUND_GROUP_INTERDICT, SOUND_INTERDICT},
+#endif
 #endif
 };
 #define SOUND_SWITCH_COUNT \
@@ -287,7 +298,11 @@ static void touch_sounds(int x, int y) {
         (inside(&BUTTON_BUZZER, x, y) || inside(&BUTTON_SPEAKER, x, y))) {
         g_settings.sound_speaker = inside(&BUTTON_SPEAKER, x, y);
         settings_save();
+#ifdef SHIP_PANEL
+        sound_play(SOUND_BAYS);
+#else
         sound_play(SOUND_ARRIVED);
+#endif
         return;
     }
     for (int i = 0; i < SOUND_SWITCH_COUNT; ++i) {

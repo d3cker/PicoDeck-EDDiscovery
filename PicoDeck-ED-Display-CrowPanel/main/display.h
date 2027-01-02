@@ -9,3 +9,6 @@ uint16_t *display_back_buffer(void);
 const uint16_t *display_front_buffer(void);
 /* Show the back buffer at the next frame boundary and wait for the swap. */
 void display_flip(void);
+#ifdef SHIP_PANEL
+void display_stats(uint32_t *refreshes, uint32_t *missed);
+#endif

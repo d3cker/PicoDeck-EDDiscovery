@@ -11,6 +11,8 @@ keyboard. One panel replaces both Pico devices, or two panels share the work.
 For the same panel there is also
 [PicoDeck-ED-Info-CrowPanel](../PicoDeck-ED-Info-CrowPanel/README.md), an animated
 guide to the current star system.
+For ship modules, passenger cabins, weapons and jump performance, see
+[PicoDeck-ED-Ship-CrowPanel](../PicoDeck-ED-Ship-CrowPanel/README.md).
 
 ![route page](../img/crowpanel-route.png)
 
@@ -228,7 +230,7 @@ and so are `buttons.c`, `edd_buttons.c`, and `icons.c` from PicoDeck-ED-Keyboard
 | `panel_io.c` | GT911 touch, backlight, buzzer, and amplifier over I2C |
 | `panel_io_fnk0115n.c`, `touch_map.c` | the same for the [Freenove FNK0115N](../PicoDeck-ED-Display-FNK0115N/README.md), and its touch calibration |
 | `sound.c` | sound effects for the buzzer and the speaker |
-| `teletype.c` | rattle of a teletype, only heard on the other firmware |
+| `teletype.c` | teletype sound used by Info |
 | `sound_events.c` | which change of the telemetry makes which sound |
 | `theme.c` | color themes |
 | `gfx.c` | text, rectangles, and icons |

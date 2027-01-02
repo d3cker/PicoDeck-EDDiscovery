@@ -16,6 +16,14 @@ typedef enum {
     /* From here on in a second saved byte, which older versions do not have. */
     SOUND_GROUP_SCAN = 8,
     SOUND_GROUP_LETTERS,
+#ifdef SHIP_PANEL
+    SOUND_GROUP_FLIGHT,
+    SOUND_GROUP_DRIVE,
+    SOUND_GROUP_POWER,
+    SOUND_GROUP_CORE,
+    SOUND_GROUP_BAYS,
+    SOUND_GROUP_GUNS,
+#endif
     SOUND_GROUP_COUNT,
 } sound_group_t;
 

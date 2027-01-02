@@ -8,7 +8,7 @@ For users, see [README.md](README.md). Each firmware folder has its own README.
 What EDDiscovery offers and how to ask for it is described in
 [EDDiscovery: the data source](#eddiscovery-the-data-source).
 
-## Six images from four code bases
+## Eight images from five code bases
 
 | Folder = image name | Chip | Code |
 |---|---|---|
@@ -16,21 +16,24 @@ What EDDiscovery offers and how to ask for it is described in
 | `PicoDeck-ED-Keyboard` | RP2040, Pico SDK 2.2.0 | own `src/` |
 | `PicoDeck-ED-Display-CrowPanel` | ESP32-S3, ESP-IDF 5.5.7 | own `main/` |
 | `PicoDeck-ED-Info-CrowPanel` | ESP32-S3, ESP-IDF 5.5.7 | own `main/`, plus drivers, Wi-Fi, SETUP, and sounds from `PicoDeck-ED-Display-CrowPanel/main` |
+| `PicoDeck-ED-Ship-CrowPanel` | ESP32-S3, ESP-IDF 5.5.7 | own `main/`, plus the panel drivers and SETUP from Display and the strip renderer, 3D engine and JSON reader from Info |
 | `PicoDeck-ED-Display-FNK0115N` | ESP32-S3 | none, builds the CrowPanel folder with `PANEL_FNK0115N` |
 | `PicoDeck-ED-Info-FNK0115N` | ESP32-S3 | none, same |
+| `PicoDeck-ED-Ship-FNK0115N` | ESP32-S3 | none, same |
 
-Code is shared across folders, so **a change in one place can affect up to six
+Code is shared across folders, so **a change in one place can affect up to eight
 images**. Build all that are affected:
 
 | Changed | Build |
 |---|---|
-| `common/websocket_client.*`, `common/eddjson_client.*` | all six |
+| `common/websocket_client.*`, `common/eddjson_client.*` | all eight |
 | other files in `common/` | both Pico images |
 | `PicoDeck-ED-Display/src/edd_state.*`, `third_party/jsmn` | Pico Display, both Display panels |
-| `PicoDeck-ED-Display/src/font5x7.*` | Pico Display, all four panels |
+| `PicoDeck-ED-Display/src/font5x7.*` | Pico Display, all six panels |
 | `PicoDeck-ED-Keyboard/src/buttons.*`, `edd_buttons.*`, `assets/icons.*` | Pico Keyboard, both Display panels |
-| `PicoDeck-ED-Display-CrowPanel/main/` | all four panels |
-| `PicoDeck-ED-Info-CrowPanel/main/` | both Info panels |
+| `PicoDeck-ED-Display-CrowPanel/main/` | all six panels |
+| `PicoDeck-ED-Info-CrowPanel/main/` | both Info panels, also both Ship panels for canvas, fx, fx_memory, solid, models.h, mesh_build.h, no_keyboard or json |
+| `PicoDeck-ED-Ship-CrowPanel/main/` | both Ship panels |
 
 ## Build
 
@@ -50,7 +53,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\setup-toolchain-
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-all.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\PicoDeck-ED-Display\tools\build.ps1
 
-# One panel image; all four use this script
+# All six panel images use this script
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\PicoDeck-ED-Display-CrowPanel\tools\build.ps1 -Project PicoDeck-ED-Info-CrowPanel
 ```
 
@@ -75,8 +78,8 @@ connected, and COM port numbers change.
 
 ## Test
 
-There is no automated test suite. A successful build is the minimum; say clearly
-what was not tried on hardware.
+A successful build is the minimum. Say clearly what was not tried on hardware.
+For Ship, see the [synthetic parser tests](PicoDeck-ED-Ship-CrowPanel/README.md#test-on-a-pc).
 
 The panels have a test console on the serial port (115200 baud): `shot`,
 `tap X Y`, `json {...}`, `sound N`, `click US`, and `heap`; only on Display also
@@ -91,7 +94,8 @@ The panels have a test console on the serial port (115200 baud): `shot`,
 - `json` feeds in one EDDJSON message, so EDDiscovery is not needed. **Restart the
   panel afterwards**, or the user sees made-up data.
 - `key N` presses a real key on the paired PC. Do not use it while the game runs.
-- On Info, `heap` also prints the frame rate. Most pages should run at 24 fps.
+- On Info and Ship, `heap` also prints the frame rate. Most animated pages run
+  at about 24 fps, or 18.5 fps on Ship on Freenove with the 16 MHz pixel clock.
 - In the Info firmware, `system_info.c`, `json.c`, `ui.c`, `fx.c`, `globe.c`,
   `solid.c`, and `models.c` do not use ESP-IDF, so they can be compiled and tested
   on a PC. Keep it that way.
@@ -135,6 +139,7 @@ callback. A message larger than `WEBSOCKET_CLIENT_RX_CAPACITY` breaks the connec
 | Pico Keyboard | 8 KiB | `indicator` |
 | Pico Display, Display panels | 32 KiB | `status`, `indicator`, `journal` with 50 rows |
 | Info panels | 1 MiB | the same with 400 rows, `scandata` |
+| Ship panels | 256 KiB | `status`, `indicator`, `journal` with 400 rows and the module map over HTTP |
 
 To look at a real answer on the PC, without any extra software:
 
@@ -180,7 +185,9 @@ do {
 | `indicatorpush` | a switch or state of the ship changed | like `indicator` |
 | `genericui` | route target, music, attack | see below |
 | `scandatachanged` | new scan, signal, or mapped body | nothing; ask for `scandata` |
-| `textspush`, `missionschanged`, `moduleschanged`, `systemmapchanged` | | not used here |
+| `moduleschanged` | equipment changed | Ship requests the module map again |
+| `moduledisplayobjects` | HTTP request for the module map | rectangles and multi-line tooltips broadcast to all clients |
+| `textspush`, `missionschanged`, `systemmapchanged` | | not used here |
 | `journalrefresh` | the history was loaded again, e.g. another commander | 50 rows, followed by `status` |
 
 - A discovery scan causes dozens of `scandatachanged` within seconds. Collect them;
@@ -309,9 +316,11 @@ the system: `AB 4 d`), `BodyID`, and `Scan`.
 - Where a station orbits, its type before docking, and market prices.
 - Bodies that the player never scanned. In a system that the game already knows
   completely, it does not report them again; a scan of the nav beacon helps.
-- The list of materials, cargo, and modules: only their number. The layout of the ship
-  exists just as a picture (`http://<PC>:6502/modulemap/`), as does a system map
-  (`/systemmap/`). Requesting these also sends a message to all connected devices.
+- The list of materials or commodities in the hold. Ship uses
+  `/modulemap/image.png?textcolor=white&font=Arial&width=1280` for the names
+  of fitted modules. Their classes and stats come in the separate WebSocket
+  message `moduledisplayobjects`. This was tested with 20.1.1. Requesting this
+  image or the system map (`/systemmap/`) sends a message to all connected devices.
 
 If you need something new, first look at real answers with the script above, then
 check in the journal whether the game reports it at all.
@@ -339,12 +348,14 @@ check in the journal whether the game reports it at all.
 **Panels**
 - Internal memory is scarce, and Wi-Fi and Bluetooth need it. Put large buffers
   into PSRAM; for static ones, add the file to `linker.lf`.
-- Info draws frames in strips of 24 rows. Drawing functions are called once per
+- Info and Ship draw frames in strips of 24 rows. Drawing functions are called once per
   strip and must draw the same each time: no state changes, no random numbers.
 - Differences between the boards belong in `board.h`, `panel_io*.c`, and
   `touch_map.c`, not in the pages.
 - On the Freenove, keep `LCD_DRIVE_CAPABILITY` and `WIFI_NARROW_CHANNEL`. Without
   them, the signals of the LCD disturb Wi-Fi so much that the connection drops.
+- Ship also limits Wi-Fi transmit power on the Freenove. Check the physical
+  screen during 3D animation as a screenshot cannot show LCD synchronization.
 - On the Freenove, I2S must keep running without a sound, or the speaker makes noise.
 
 **Behavior that was decided on purpose**
@@ -377,5 +388,5 @@ check in the journal whether the game reports it at all.
 - Commit, push, or publish only when asked. Never commit build output,
   toolchains, or Wi-Fi credentials.
 - The owner starts a release by hand on GitHub (`.github/workflows/release.yml`).
-  It builds all six images on Linux. A new image must be added there, in
+  It builds all eight images on Linux. A new image must be added there, in
   `tools/build-crowpanel-linux.sh` or `tools/build-all-linux.sh`, and in the README.

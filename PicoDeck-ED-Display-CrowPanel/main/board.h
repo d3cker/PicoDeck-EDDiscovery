@@ -49,7 +49,12 @@
 #define PANEL_HAS_BUZZER 0
 #define PANEL_TOUCH_RESISTIVE 1
 
+#ifdef SHIP_PANEL
+/* Leave 25% longer to refill the RGB bounce buffers while rendering 3D. */
+#define LCD_PCLK_HZ (16 * 1000 * 1000)
+#else
 #define LCD_PCLK_HZ (20 * 1000 * 1000)
+#endif
 #define LCD_HSYNC_BACK_PORCH 43
 #define LCD_VSYNC_BACK_PORCH 12
 
@@ -66,6 +71,10 @@
 /* The signal is about 10 dB weaker than on the CrowPanel in the same place. A
  * narrow channel is more robust, and fast enough. */
 #define WIFI_NARROW_CHANNEL 1
+#ifdef SHIP_PANEL
+/* Keep transmit bursts small on a USB-powered FNK0115N. Quarter dBm. */
+#define WIFI_TX_LIMIT 44
+#endif
 
 #define PIN_BACKLIGHT 2
 

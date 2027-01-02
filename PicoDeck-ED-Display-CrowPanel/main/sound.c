@@ -18,6 +18,10 @@
 #include "panel_io.h"
 #include "settings.h"
 #include "teletype.h"
+#ifdef SHIP_PANEL
+#include "ship_sfx.h"
+_Static_assert(TELETYPE_RATE == SHIP_SFX_RATE, "use the I2S sample rate");
+#endif
 
 static const char *TAG = "sound";
 
@@ -66,6 +70,26 @@ static const effect_t EFFECTS[SOUND_COUNT] = {
     [SOUND_LETTER] = {"letter", SOUND_GROUP_LETTERS,
         {{0}}, {{0}}}, /* see teletype_on_...() */
     [SOUND_LINE] = {"line", SOUND_GROUP_LETTERS, {{0}}, {{0}}},
+    [SOUND_TOUCH] = {"touch", SOUND_GROUP_TOUCH,
+        {{0}}, /* see click_on_buzzer() */
+        {{1200, 300, 14, WAVE_SINE, true}}},
+#ifdef SHIP_PANEL
+    /* With no speaker, use only short mechanical clicks on the STC8. */
+    [SOUND_FLIGHT] = {"flight", SOUND_GROUP_FLIGHT,
+        {{1, 24}, {1, 17}, {2, 12}, {1, 20}, {1, 34}}},
+    [SOUND_DRIVE] = {"drive", SOUND_GROUP_DRIVE,
+        {{1, 48}, {1, 32}, {1, 20}, {2, 15}, {2, 9}, {3, 0}}},
+    [SOUND_POWER] = {"coolant", SOUND_GROUP_POWER,
+        {{2, 35}, {1, 18}, {2, 52}, {1, 12}, {1, 28}, {2, 0}}},
+    [SOUND_CORE] = {"core", SOUND_GROUP_CORE,
+        {{3, 52}, {1, 58}, {3, 0}}},
+    [SOUND_BAYS] = {"bays", SOUND_GROUP_BAYS,
+        {{2, 36}, {1, 16}, {1, 23}, {1, 47}, {4, 0}}},
+    [SOUND_GUNS] = {"hardpoints", SOUND_GROUP_GUNS,
+        {{2, 20}, {1, 17}, {1, 15}, {2, 45}, {4, 0}}},
+    [SOUND_UTILITY] = {"utility", SOUND_GROUP_GUNS,
+        {{1, 8}, {1, 13}, {1, 6}, {1, 19}, {1, 5}, {1, 0}}},
+#else
     /* A burst of data, then "got it" */
     [SOUND_SCAN] = {"scan", SOUND_GROUP_SCAN,
         {{12, 28, 0}, {12, 28, 0}, {12, 14, 0}, {12, 14, 0}, {12, 14, 0},
@@ -75,9 +99,6 @@ static const effect_t EFFECTS[SOUND_COUNT] = {
          {880, 880, 32, WAVE_SQUARE, false}, {0, 0, 40, WAVE_SINE, false},
          {440, 1319, 110, WAVE_SAW, false}, {1319, 1319, 70, WAVE_SINE, true},
          {1760, 1760, 260, WAVE_SINE, true}}},
-    [SOUND_TOUCH] = {"touch", SOUND_GROUP_TOUCH,
-        {{0}}, /* see click_on_buzzer() */
-        {{1200, 300, 14, WAVE_SINE, true}}},
     [SOUND_ROUTE_CLEARED] = {"route cleared", SOUND_GROUP_JUMPS,
         {{90, 40, 3}, {40, 0, 3}},
         {{784, 784, 90, WAVE_SINE, true}, {523, 523, 160, WAVE_SINE, true}}},
@@ -129,6 +150,7 @@ static const effect_t EFFECTS[SOUND_COUNT] = {
          {350, 1250, 260, WAVE_SAW, false}, {1250, 350, 260, WAVE_SAW, false},
          {350, 1250, 260, WAVE_SAW, false}, {1250, 350, 260, WAVE_SAW, false},
          {350, 1400, 450, WAVE_SAW, false}}},
+#endif
 };
 
 static TaskHandle_t s_task;
@@ -148,7 +170,11 @@ static bool enabled(sound_t sound) {
 
 /* A more important sound is waiting, or this one was just turned off. */
 static bool interrupted(sound_t sound) {
+#ifdef SHIP_PANEL
+    return atomic_load(&s_pending) != 0 || !enabled(sound);
+#else
     return (atomic_load(&s_pending) >> (sound + 1)) != 0 || !enabled(sound);
+#endif
 }
 
 static unsigned time_ms(void) { return (unsigned)(esp_timer_get_time() / 1000); }
@@ -299,6 +325,17 @@ static void play_on_speaker(sound_t sound) {
         return;
     }
     static int16_t chunk[CHUNK_FRAMES * 2];
+#ifdef SHIP_PANEL
+    if (sound > SOUND_TOUCH) {
+        ship_sfx_start(sound, esp_random());
+        while (true) {
+            bool fade = interrupted(sound);
+            int n = ship_sfx_render(chunk, CHUNK_FRAMES, fade);
+            if (!n || !speaker_write(chunk, n) || fade) break;
+        }
+        return;
+    }
+#endif
     const int ramp = SAMPLE_RATE / 250; /* 4 ms, avoids clicks */
     float phase = 0;
     for (const note_t *note = EFFECTS[sound].notes;
@@ -333,7 +370,11 @@ static void sound_task(void *context) {
     (void)context;
     if (!PANEL_HAS_BUZZER) speaker_open();
     while (true) {
+#ifdef SHIP_PANEL
+        unsigned pending = atomic_exchange(&s_pending, 0);
+#else
         unsigned pending = atomic_load(&s_pending);
+#endif
         if (!pending) {
             atomic_store(&s_playing, -1);
             if (!g_settings.sound_on || !g_settings.sound_speaker)
@@ -343,7 +384,9 @@ static void sound_task(void *context) {
         }
         sound_t sound = (sound_t)(31 - __builtin_clz(pending));
         atomic_store(&s_playing, sound);
+#ifndef SHIP_PANEL
         atomic_fetch_and(&s_pending, ~(1u << sound));
+#endif
         if (!enabled(sound)) continue;
         bool speaker = g_settings.sound_speaker;
         if (sound > SOUND_TOUCH)
@@ -371,10 +414,16 @@ void sound_set_click_us(int us) {
 }
 
 void sound_play(sound_t sound) {
+#ifdef SHIP_PANEL
+    if (!s_task || (unsigned)sound >= SOUND_COUNT) return;
+    /* A new section replaces the previous one, even if it is muted. */
+    atomic_store(&s_pending, 1u << sound);
+#else
     if (!s_task || !enabled(sound)) return;
     /* A late click after another sound would only confuse. */
     if (sound <= SOUND_TOUCH && atomic_load(&s_playing) > SOUND_TOUCH) return;
     if (sound == SOUND_LETTER) atomic_store(&s_letter_ms, time_ms());
     atomic_fetch_or(&s_pending, 1u << sound);
+#endif
     xTaskNotifyGive(s_task);
 }

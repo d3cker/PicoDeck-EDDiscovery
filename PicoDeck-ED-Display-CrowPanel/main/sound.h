@@ -4,12 +4,21 @@
 
 /*
  * Sound effects on the on-board buzzer or on a speaker connected to SPK.
- * Ordered by priority: a sound interrupts the ones above it in this list.
+ * Display and Info use priority order. Ship follows the most recent page.
  */
 typedef enum {
     SOUND_LETTER = 0,  /* letters appear; rattles on while it is repeated */
     SOUND_LINE,        /* the end of a line of them */
     SOUND_TOUCH,
+#ifdef SHIP_PANEL
+    SOUND_FLIGHT,
+    SOUND_DRIVE,
+    SOUND_POWER,
+    SOUND_CORE,
+    SOUND_BAYS,
+    SOUND_GUNS,
+    SOUND_UTILITY,
+#else
     SOUND_SCAN,        /* new body or station; only on the info panel */
     SOUND_ROUTE_CLEARED,
     SOUND_ROUTE,       /* new or longer route */
@@ -21,6 +30,7 @@ typedef enum {
     SOUND_OVERHEAT,
     SOUND_SHIELDS_DOWN,
     SOUND_INTERDICT,
+#endif
     SOUND_COUNT,
 } sound_t;
 

@@ -61,10 +61,21 @@ static float tile_noise(float x, float y, int period, uint32_t seed) {
     return top * (1 - fy) + bottom * fy;
 }
 
-void fx_init(void) {
+void fx_init_stars(void) {
     for (int i = 0; i < 1024; ++i)
         s_sine[i] = (int16_t)lroundf(sinf(i * PI_F / 512.0f) * 1024.0f);
 
+    for (int i = 0; i < STAR_COUNT; ++i) {
+        uint32_t random = fx_hash(4242u + (uint32_t)i);
+        s_stars[i].x = (int16_t)(random % LCD_WIDTH);
+        s_stars[i].y = (int16_t)((random >> 12) % LCD_HEIGHT);
+        s_stars[i].layer = (uint8_t)(i % 7 == 0 ? 2 : i % 3 == 0 ? 1 : 0);
+        s_stars[i].light = (uint8_t)(8 + (random >> 27) % 16);
+    }
+}
+
+void fx_init(void) {
+    fx_init_stars();
     static const uint8_t bayer[4][4] = {
         {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     s_polar = fx_allocate(HALF_WIDTH * HALF_HEIGHT * sizeof(*s_polar), false);
@@ -102,13 +113,6 @@ void fx_init(void) {
         }
     }
 
-    for (int i = 0; i < STAR_COUNT; ++i) {
-        uint32_t random = fx_hash(4242u + (uint32_t)i);
-        s_stars[i].x = (int16_t)(random % LCD_WIDTH);
-        s_stars[i].y = (int16_t)((random >> 12) % LCD_HEIGHT);
-        s_stars[i].layer = (uint8_t)(i % 7 == 0 ? 2 : i % 3 == 0 ? 1 : 0);
-        s_stars[i].light = (uint8_t)(8 + (random >> 27) % 16);
-    }
 }
 
 void fx_begin(uint16_t *strip, int top, int bottom) {

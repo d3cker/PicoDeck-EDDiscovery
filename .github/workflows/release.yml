@@ -81,8 +81,10 @@ jobs:
           grep -q "PicoDeck-ED-Keyboard.uf2" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Display-CrowPanel.bin" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Info-CrowPanel.bin" dist/SHA256SUMS.txt
+          grep -q "PicoDeck-ED-Ship-CrowPanel.bin" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Display-FNK0115N.bin" dist/SHA256SUMS.txt
           grep -q "PicoDeck-ED-Info-FNK0115N.bin" dist/SHA256SUMS.txt
+          grep -q "PicoDeck-ED-Ship-FNK0115N.bin" dist/SHA256SUMS.txt
           (cd dist && sha256sum --check SHA256SUMS.txt)
 
       - name: Upload firmware build artifact
@@ -103,7 +105,7 @@ jobs:
         run: |
           checksums="$(cat dist/SHA256SUMS.txt)"
           release_intro="$(cat <<EOF
-          PicoDeck-EDDiscovery provides two Raspberry Pi Pico firmware images and four ESP32-S3 images for Elite Dangerous.
+          PicoDeck-EDDiscovery provides two Raspberry Pi Pico firmware images and six ESP32-S3 images for Elite Dangerous.
 
           Built from commit [${SOURCE_SHA}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SOURCE_SHA}).
 
@@ -113,7 +115,8 @@ jobs:
           - **PicoDeck-ED-Keyboard.uf2**: 24-button HID touchscreen keyboard for the Waveshare Pico-ResTouch-LCD-3.5.
           - **PicoDeck-ED-Display-CrowPanel.bin**: telemetry, route, and 24-button Bluetooth keyboard for the Elecrow CrowPanel Advance 5.0" (ESP32-S3, 800x480).
           - **PicoDeck-ED-Info-CrowPanel.bin**: animated star system guide for the same CrowPanel: map, planets, materials, Powerplay, and exploration value.
-          - **PicoDeck-ED-Display-FNK0115N.bin** and **PicoDeck-ED-Info-FNK0115N.bin**: the same two for the Freenove FNK0115N (ESP32-S3, 5.0" TN, resistive touch).
+          - **PicoDeck-ED-Ship-CrowPanel.bin** shows the ship's loadout, jump range, power, cabins, racks and weapons on the same CrowPanel.
+          - **PicoDeck-ED-Display-FNK0115N.bin**, **PicoDeck-ED-Info-FNK0115N.bin** and **PicoDeck-ED-Ship-FNK0115N.bin** are the same three applications for the Freenove FNK0115N (ESP32-S3, 5.0" TN, resistive touch).
 
           ## Requirements
 
@@ -159,8 +162,10 @@ jobs:
             dist/PicoDeck-ED-Keyboard.uf2
             dist/PicoDeck-ED-Display-CrowPanel.bin
             dist/PicoDeck-ED-Info-CrowPanel.bin
+            dist/PicoDeck-ED-Ship-CrowPanel.bin
             dist/PicoDeck-ED-Display-FNK0115N.bin
             dist/PicoDeck-ED-Info-FNK0115N.bin
+            dist/PicoDeck-ED-Ship-FNK0115N.bin
             dist/SHA256SUMS.txt
             dist/LICENSE
             dist/THIRD_PARTY_NOTICES.md

@@ -11,6 +11,8 @@
 
 /* Allocates the tables, about 420 KB. Call once. */
 void fx_init(void);
+/* For pages that never draw a corona or hyperspace tunnel. */
+void fx_init_stars(void);
 /* A frame is drawn in strips from top to bottom; every function here draws only
  * its part in the current strip. Call with the arguments of
  * gfx_begin_strip(). The rows must be even. */

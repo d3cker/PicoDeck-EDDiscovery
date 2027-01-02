@@ -74,6 +74,9 @@ void net_wifi_init(void) {
 #ifdef WIFI_NARROW_CHANNEL
     ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20));
 #endif
+#ifdef WIFI_TX_LIMIT
+    ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(WIFI_TX_LIMIT));
+#endif
     /* The panel is mains powered; prefer latency over power saving. Bluetooth
      * uses the same radio, though, and then Wi-Fi must sleep in between. */
     ESP_ERROR_CHECK(esp_wifi_set_ps(g_settings.keyboard ? WIFI_PS_MIN_MODEM

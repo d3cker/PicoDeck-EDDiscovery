@@ -7,6 +7,19 @@
  * forward, y up, and z to the right; they fit into a ball with radius 1. */
 
 typedef enum {
+#ifdef SHIP_PANEL
+    MODEL_VESSEL = 0,
+    MODEL_FSD,
+    MODEL_REACTOR,
+    MODEL_BULKHEAD,
+    MODEL_CABIN,
+    MODEL_RACK,
+    MODEL_GUN,
+    MODEL_THRUSTER,
+    MODEL_SCANNER,
+    MODEL_SHIELD,
+    MODEL_UNIT,
+#else
     MODEL_STATION = 0,  /* Coriolis starport with its docking slot */
     MODEL_INSTALLATION,
     MODEL_HAULER,       /* megaship with cargo containers */
@@ -20,6 +33,7 @@ typedef enum {
     MODEL_EMPIRE,
     MODEL_ALLIANCE,
     MODEL_INDEPENDENT,
+#endif
     MODEL_COUNT,
 } model_t;
 

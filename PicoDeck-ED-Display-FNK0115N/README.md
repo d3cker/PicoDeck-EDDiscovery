@@ -7,6 +7,8 @@ Windows Firewall are described there. This page has only what is different.
 
 [PicoDeck-ED-Info-FNK0115N](../PicoDeck-ED-Info-FNK0115N/README.md) is the
 animated star system guide for the same panel.
+[PicoDeck-ED-Ship-FNK0115N](../PicoDeck-ED-Ship-FNK0115N/README.md) shows the
+ship's equipment, power and jump performance.
 
 > Only for the model **N**. The models B, L, and Q have another screen or touch
 > controller.
@@ -52,7 +54,8 @@ Do not hold **BOOT** while a sound plays: the button and the speaker share a pin
 | XPT2046 touch SCK, MOSI, MISO, CS | 12, 11, 13, 38 |
 | NS4168 amplifier BCLK, LRCLK, DATA | 0, 18, 17 |
 
-The LCD runs at 20 MHz, about 46 frames per second, with the weakest drive strength
-of the pins: with the default, its signals disturb Wi-Fi on this board so much that
-most packets are lost. The board definitions are in
+Display and Info use a 20 MHz LCD pixel clock, about 46 refreshes per second.
+[Ship](../PicoDeck-ED-Ship-FNK0115N/README.md) uses 16 MHz to keep the picture
+stable during 3D animation. All three use the weakest LCD pin drive strength
+to reduce interference with Wi-Fi. The board definitions are in
 `board.h` and `panel_io_fnk0115n.c` of the CrowPanel version.
