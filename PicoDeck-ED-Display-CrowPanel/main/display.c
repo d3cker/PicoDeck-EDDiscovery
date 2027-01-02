@@ -17,6 +17,30 @@ static uint16_t *s_buffers[2];
 static int s_front;
 static SemaphoreHandle_t s_frame_done;
 
+#ifdef LCD_DRIVE_CAPABILITY
+static const uint8_t s_control[] = {
+    PIN_LCD_DE, PIN_LCD_VSYNC, PIN_LCD_HSYNC, PIN_LCD_PCLK,
+};
+static const uint8_t s_data[] = PINS_LCD_DATA;
+
+static gpio_num_t lcd_pin(size_t i) {
+    return i < sizeof(s_control) ? s_control[i] : s_data[i - sizeof(s_control)];
+}
+
+#ifdef SHIP_PANEL
+/* Check the live registers after the other drivers have claimed their pins. */
+unsigned display_pins_at_target(void) {
+    unsigned matched = 0;
+    for (size_t i = 0; i < sizeof(s_control) + sizeof(s_data); ++i) {
+        gpio_drive_cap_t drive;
+        if (gpio_get_drive_capability(lcd_pin(i), &drive) == ESP_OK &&
+            drive == LCD_DRIVE_CAPABILITY) ++matched;
+    }
+    return matched;
+}
+#endif
+#endif
+
 #ifdef SHIP_PANEL
 /* Both callbacks run on the LCD core. Count refreshes where the driver
  * did not finish reading the whole frame before vertical blanking. */
@@ -88,12 +112,9 @@ void display_init(void) {
     };
     ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&config, &s_panel));
 #ifdef LCD_DRIVE_CAPABILITY
-    static const uint8_t pins[] = {PIN_LCD_DE, PIN_LCD_VSYNC, PIN_LCD_HSYNC,
-                                   PIN_LCD_PCLK};
-    for (size_t i = 0; i < sizeof(pins); ++i)
-        gpio_set_drive_capability(pins[i], LCD_DRIVE_CAPABILITY);
-    for (size_t i = 0; i < 16; ++i)
-        gpio_set_drive_capability(config.data_gpio_nums[i], LCD_DRIVE_CAPABILITY);
+    for (size_t i = 0; i < sizeof(s_control) + sizeof(s_data); ++i)
+        ESP_ERROR_CHECK(gpio_set_drive_capability(lcd_pin(i),
+                                                  LCD_DRIVE_CAPABILITY));
 #endif
     const esp_lcd_rgb_panel_event_callbacks_t callbacks = {
         .on_frame_buf_complete = on_frame_done,

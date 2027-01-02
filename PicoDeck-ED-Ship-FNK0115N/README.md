@@ -24,7 +24,28 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\PicoDeck-ED-Display-Cr
 This build uses the same LCD pin drive strength, 20 MHz Wi-Fi channel and
 continuous I2S output as the other Freenove applications. SHIP runs the LCD
 pixel clock at 16 MHz to give the driver more time to refill the display
-buffers during 3D animation. Wi-Fi transmit power is capped at 11 dBm to
-reduce peak demand on USB power. This can reduce wireless range. If the
-USB adapter disappears or the picture flickers, check with a short data
-cable and a direct USB port.
+buffers during 3D animation. SHIP limits Wi-Fi transmit power to 5 dBm
+to help keep the CH340 serial port connected on a bus-powered USB hub.
+This can reduce wireless range. If EDDiscovery drops out, check reception
+near the access point.
+
+SHIP also uses the weakest pin drive strength for backlight control, the
+touch clock, select and data output, and speaker BCLK and data. The speaker
+word clock shares GPIO18 with the touch interrupt and keeps its stronger
+drive. The panel samples touch at most once every 16 ms. All five brightness
+levels remain available. Full brightness holds the backlight control high.
+
+## USB troubleshooting
+
+If Windows keeps losing the CH340 serial port, try the same cable on a
+direct USB port. On a bus-powered hub, try **SETUP > BRIGHTNESS** at one or
+two bars and check the animated pages with sound. The serial port can drop
+while the ESP32 stays online.
+
+Send `heap` at 115200 baud to check the ESP32 uptime in the log timestamp,
+the last reset reason, brightness and the active Wi-Fi transmit limit.
+Compare the EDDiscovery message count between calls to verify that the
+panel is receiving updates. `LCD 20/20 pins at drive 0`
+means that all RGB data and control pins use the weakest drive setting.
+The pin setting is independent of brightness. A reset reason of `power-on`
+alone cannot identify what interrupted power or reset the board.

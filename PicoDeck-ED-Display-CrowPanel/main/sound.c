@@ -262,6 +262,13 @@ static void speaker_open(void) {
         },
     };
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_i2s, &config));
+#ifdef PANEL_IO_DRIVE_CAPABILITY
+    /* BCLK also runs to the USB bridge's auto-download circuit. */
+    ESP_ERROR_CHECK(gpio_set_drive_capability(PIN_I2S_BCLK,
+                                              PANEL_IO_DRIVE_CAPABILITY));
+    ESP_ERROR_CHECK(gpio_set_drive_capability(PIN_I2S_DOUT,
+                                              PANEL_IO_DRIVE_CAPABILITY));
+#endif
     ESP_ERROR_CHECK(i2s_channel_enable(s_i2s));
 #if PANEL_TOUCH_RESISTIVE
     /* Wins against the pen interrupt while the touch panel is measured */

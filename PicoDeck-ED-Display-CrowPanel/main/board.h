@@ -73,7 +73,11 @@
 #define WIFI_NARROW_CHANNEL 1
 #ifdef SHIP_PANEL
 /* Keep transmit bursts small on a USB-powered FNK0115N. Quarter dBm. */
-#define WIFI_TX_LIMIT 44
+#define WIFI_TX_LIMIT 20
+/* Slow the edges on the other outputs around the LCD as well. LRCLK
+ * shares the touch controller's pen interrupt and must stay strong. */
+#define PANEL_IO_DRIVE_CAPABILITY GPIO_DRIVE_CAP_0
+#define TOUCH_POLL_MS 16
 #endif
 
 #define PIN_BACKLIGHT 2

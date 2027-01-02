@@ -555,9 +555,12 @@ static void prepare_list(void) {
     }
 }
 
-bool ui_animated(void) {
-    return !setup_ui_dialog_open() && s_tab != SETUP &&
-           (s_tab == SHIP || s_tab == SYSTEMS || s_detail >= 0);
+unsigned ui_frame_interval_ms(void) {
+    /* SETUP is driven by touch and network events. Check the ship status
+     * in the header once a second even when nothing else changes. */
+    if (s_tab == SETUP || setup_ui_dialog_open()) return 1000;
+    if (s_tab == SHIP || s_tab == SYSTEMS || s_detail >= 0) return 40;
+    return 90; /* Long module names scroll on the lists. */
 }
 
 void ui_prepare(uint64_t now_ms) {

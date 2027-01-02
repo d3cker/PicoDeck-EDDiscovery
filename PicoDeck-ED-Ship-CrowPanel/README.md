@@ -105,7 +105,10 @@ The [main README](../README.md) describes the Linux release build.
 
 The serial console runs at 115200 baud. It accepts `shot`, `tap X Y`,
 `json {...}`, `sound N`, `click US` and `heap`. The latter reports free
-memory, frame rate and LCD refresh counters. Restart after injecting test data.
+memory, frame rate, LCD refresh counters, brightness and the reason for the
+last ESP32 reset. SETUP redraws on touch or connection changes and once a
+second while idle. The LCD continues to refresh at its normal rate.
+Restart after injecting test data.
 
 ## Test on a PC
 

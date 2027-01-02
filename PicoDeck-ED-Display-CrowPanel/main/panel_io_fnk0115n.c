@@ -135,6 +135,15 @@ void panel_io_init(void) {
         .queue_size = 1,
     };
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &device, &s_touch));
+#ifdef PANEL_IO_DRIVE_CAPABILITY
+    /* Set the strengths after SPI and LEDC have claimed the pins. */
+    static const gpio_num_t outputs[] = {
+        PIN_TOUCH_CS, PIN_TOUCH_SCK, PIN_TOUCH_MOSI, PIN_BACKLIGHT,
+    };
+    for (size_t i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i)
+        ESP_ERROR_CHECK(gpio_set_drive_capability(outputs[i],
+                                                  PANEL_IO_DRIVE_CAPABILITY));
+#endif
     int x, y, pressure = 0;
     (void)measure(&x, &y, &pressure);
     ESP_LOGI(TAG, "Resistive touch, %s", g_settings.touch_calibrated
@@ -145,6 +154,14 @@ void panel_backlight_set(uint8_t level) {
     static const uint16_t duties[BRIGHTNESS_LEVELS + 1] = {0,   60,  170,
                                                            350, 620, 1023};
     if (level > BRIGHTNESS_LEVELS) level = BRIGHTNESS_LEVELS;
+#ifdef SHIP_PANEL
+    /* At full brightness avoid a short low pulse on every PWM cycle.
+     * ledc_update_duty enables the output again at the next lower level. */
+    if (level == BRIGHTNESS_LEVELS) {
+        ESP_ERROR_CHECK(ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 1));
+        return;
+    }
+#endif
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duties[level]);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }
