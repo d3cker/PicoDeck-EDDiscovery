@@ -26,6 +26,8 @@ bool json_key(json_t *json, char *key, size_t capacity);
 bool json_item(json_t *json);
 /* These accept any value; the target keeps its content if the type is wrong. */
 bool json_string(json_t *json, char *text, size_t capacity);
+/* Keep line breaks between fields in the module map tooltips. */
+bool json_lines(json_t *json, char *text, size_t capacity);
 bool json_number(json_t *json, double *number);
 bool json_bool(json_t *json, bool *value);
 void json_skip(json_t *json);

@@ -6,7 +6,8 @@ the ideas in the original
 [EDDPiDeck](https://github.com/d3cker/EDDPiDeck/tree/devel).
 
 > **EDDiscovery is required**, for both hardware versions. All firmware images get
-> their data from the EDDiscovery Web Server and its `EDDJSON` WebSocket protocol.
+> their data from the EDDiscovery Web Server over the `EDDJSON` WebSocket.
+> SHIP also reads module names from the same server's HTTP module map.
 > Without it, the keyboards still send key presses, but do not show the state of
 > the ship, and the other pages have no useful data.
 
@@ -17,11 +18,12 @@ There are two separate versions. You need only one of them.
 | | 5" touch panel | Raspberry Pi Pico |
 |---|:---:|:---:|
 | | <img src="img/board-crowpanel.png" width="330" alt="5 inch touch panel"> | <img src="img/picodeck.jpg" width="430" alt="two Raspberry Pi Pico devices"> |
-| Devices | one panel for everything | two: a display and a keyboard |
+| Devices | one panel per application | a display and a keyboard |
 | Screen | 5", 800x480 | 3.5", 480x320 each |
-| Connection to the PC | Wi-Fi and Bluetooth | USB |
+| Connection to the PC | Wi-Fi for data, Bluetooth for the Display keyboard | USB |
 | Chip | ESP32-S3 | RP2040 |
 | Animated star system guide | yes | no |
+| Ship loadout and module details | yes | no |
 | Read on | **[Part 1: 5" touch panels](#part-1-5-touch-panels-esp32-s3)** | **[Part 2: Raspberry Pi Pico](#part-2-raspberry-pi-pico-rp2040)** |
 
 ## EDDiscovery setup (both versions)
@@ -45,8 +47,8 @@ may expose different fields or event timing.
 
 ## Part 1: 5" touch panels (ESP32-S3)
 
-One panel does everything: it gets the telemetry over Wi-Fi and is a Bluetooth
-keyboard. Two models are supported, with the same pages, themes, and sounds.
+Both models run Display, Info or Ship. All three applications receive data
+over Wi-Fi. Display also provides a Bluetooth keyboard.
 
 | | [Elecrow CrowPanel Advance 5.0"](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html) | [Freenove FNK0115N 5.0"](https://github.com/Freenove/Freenove_ESP32_S3_Display_FNK0115) |
 |---|:---:|:---:|
@@ -56,20 +58,24 @@ keyboard. Two models are supported, with the same pages, themes, and sounds.
 | Sound | buzzer on the board, or a speaker | speaker |
 | Telemetry and keyboard | [PicoDeck-ED-Display-CrowPanel](PicoDeck-ED-Display-CrowPanel/README.md) | [PicoDeck-ED-Display-FNK0115N](PicoDeck-ED-Display-FNK0115N/README.md) |
 | Star system guide | [PicoDeck-ED-Info-CrowPanel](PicoDeck-ED-Info-CrowPanel/README.md) | [PicoDeck-ED-Info-FNK0115N](PicoDeck-ED-Info-FNK0115N/README.md) |
+| Ship loadout | [PicoDeck-ED-Ship-CrowPanel](PicoDeck-ED-Ship-CrowPanel/README.md) | [PicoDeck-ED-Ship-FNK0115N](PicoDeck-ED-Ship-FNK0115N/README.md) |
 
 <sub>CrowPanel: own drawing. FNK0115N: photo by Freenove with our screen added,
 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).</sub>
 
-Choose what the panel should do; it runs one firmware at a time:
+Each panel runs one application at a time. Choose the image that matches
+both the board and the application.
 
-| Telemetry and keyboard | Star system guide |
-|:---:|:---:|
-| ![keyboard page](img/crowpanel-keys.png) | ![planet page](img/crowpanel-info-planet.png) |
-| Route, ship, and warnings, and a Bluetooth keyboard with 24 buttons. It does what the two Picos do. | Animated map of the current system with planets, materials, stations, Powerplay, and scan values. |
+| Telemetry and keyboard | Star system guide | Ship loadout |
+|:---:|:---:|:---:|
+| ![keyboard page](img/crowpanel-keys.png) | ![planet page](img/crowpanel-info-planet.png) | ![ship overview](img/ship-overview.png) |
+| Route, ship, warnings and a Bluetooth keyboard with 24 buttons. | Animated system map with planets, materials, stations, Powerplay and scan values. | Current ship, drive, mass, power, armour, cargo racks, cabins and weapons with rotating 3D models. |
 
-Each panel has its own `.bin` file, and USB is only needed for power and for
-flashing. **Installation, build, and everything else about a panel are described
-behind the links in the first table**, not in this document.
+SHIP plays [section effects](PicoDeck-ED-Ship-CrowPanel/README.md#sound-effects)
+when you change pages. Its warnings are visual only.
+
+USB provides power, flashing and access to the test console. Follow the
+links in the board table for installation and build instructions.
 
 ---
 
@@ -364,8 +370,10 @@ flashing the firmware for the wrong application.
 | `PicoDeck-ED-Keyboard/` | yes | some files | 24-button touch keyboard; the panels compile its button list and icons |
 | `PicoDeck-ED-Display-CrowPanel/` | | yes | telemetry and keyboard, **source code for both panels** |
 | `PicoDeck-ED-Info-CrowPanel/` | | yes | star system guide, **source code for both panels** |
+| `PicoDeck-ED-Ship-CrowPanel/` | | yes | ship and loadout, **source code for both panels** |
 | `PicoDeck-ED-Display-FNK0115N/` | | yes | build of the first one for the Freenove |
 | `PicoDeck-ED-Info-FNK0115N/` | | yes | build of the second one for the Freenove |
+| `PicoDeck-ED-Ship-FNK0115N/` | | yes | ship and loadout for the Freenove |
 | `common/` | yes | two files | connection to EDDiscovery, see below |
 | `tools/` | yes | yes | build scripts for Windows and Linux |
 | `setup-toolchain.cmd` | yes | | installs the Pico build environment |
@@ -399,9 +407,9 @@ NCM device.
 ### GitHub release workflow
 
 The repository contains a manual GitHub Actions workflow named **Build and
-release UF2**. It builds both Pico applications and the four ESP32-S3 images on a
+release UF2**. It builds both Pico applications and the six ESP32-S3 images on a
 standard `ubuntu-24.04` GitHub hosted runner. It publishes a GitHub Release with
-the two UF2 files and the four `.bin` files for CrowPanel and Freenove only after
+the two UF2 files and the six `.bin` files for CrowPanel and Freenove only after
 the complete build and validation succeeds.
 
 #### Reproduce the Linux build locally

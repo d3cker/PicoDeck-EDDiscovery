@@ -6,8 +6,8 @@ toolchain_root="$repository_root/.toolchain-linux"
 dist="$repository_root/dist"
 # The image gets the name of its folder.
 projects=(
-    PicoDeck-ED-Display-CrowPanel PicoDeck-ED-Info-CrowPanel
-    PicoDeck-ED-Display-FNK0115N PicoDeck-ED-Info-FNK0115N
+    PicoDeck-ED-Display-CrowPanel PicoDeck-ED-Info-CrowPanel PicoDeck-ED-Ship-CrowPanel
+    PicoDeck-ED-Display-FNK0115N PicoDeck-ED-Info-FNK0115N PicoDeck-ED-Ship-FNK0115N
 )
 
 export IDF_PATH="$toolchain_root/esp-idf-v5.5.7"

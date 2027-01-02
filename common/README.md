@@ -22,7 +22,7 @@ sources directly into a firmware target. Compiling per target is intentional:
 Display retains its 32 KiB receive buffers while Keyboard retains its smaller
 8 KiB buffers.
 
-Each application creates a `net_usb_config_t` and an
+Each Pico application creates a `net_usb_config_t` and an
 `eddjson_client_config_t`. This keeps device-specific subnets, interface names,
 WebSocket identity, and EDDJSON request sets out of the shared implementation.
 The application receives complete EDDJSON messages through a callback and owns
@@ -32,8 +32,10 @@ USB descriptors are not shared. Display is an NCM-only USB device; Keyboard is
 a composite HID plus NCM device and therefore requires a different descriptor
 tree and TinyUSB configuration.
 
-The touch panel firmware (ESP32-S3, source in `PicoDeck-ED-Display-CrowPanel` and
-`PicoDeck-ED-Info-CrowPanel`) also compiles `websocket_client.c` and
-`eddjson_client.c`, but not `net_usb.c` or `lwipopts.h`. Keep the first two free
-of Pico-specific calls other than `time_us_64()` and `get_rand_32()`, or extend
-`PicoDeck-ED-Display-CrowPanel/main/compat/`.
+The ESP32-S3 firmware in `PicoDeck-ED-Display-CrowPanel`,
+`PicoDeck-ED-Info-CrowPanel` and `PicoDeck-ED-Ship-CrowPanel` shares
+`websocket_client.c` and `eddjson_client.c` with the Pico. The panels use
+ESP-IDF for networking. The only Pico SDK calls in the shared clients are
+`time_us_64()` and `get_rand_32()`, provided on the panels by
+`PicoDeck-ED-Display-CrowPanel/main/compat/`. Ship handles its HTTP
+request for module labels in its own `main/messages.c`.

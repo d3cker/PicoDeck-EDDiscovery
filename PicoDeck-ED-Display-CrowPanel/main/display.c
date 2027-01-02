@@ -17,12 +17,39 @@ static uint16_t *s_buffers[2];
 static int s_front;
 static SemaphoreHandle_t s_frame_done;
 
+#ifdef SHIP_PANEL
+/* Both callbacks run on the LCD core. Count refreshes where the driver
+ * did not finish reading the whole frame before vertical blanking. */
+static volatile uint32_t s_refreshes, s_missed;
+static volatile bool s_completed;
+
+static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t panel,
+                               const esp_lcd_rgb_panel_event_data_t *data,
+                               void *context) {
+    (void)panel;
+    (void)data;
+    (void)context;
+    if (s_refreshes && !s_completed) ++s_missed;
+    ++s_refreshes;
+    s_completed = false;
+    return false;
+}
+
+void display_stats(uint32_t *refreshes, uint32_t *missed) {
+    *refreshes = s_refreshes;
+    *missed = s_missed;
+}
+#endif
+
 static bool IRAM_ATTR on_frame_done(esp_lcd_panel_handle_t panel,
                                     const esp_lcd_rgb_panel_event_data_t *data,
                                     void *context) {
     (void)panel;
     (void)data;
     (void)context;
+#ifdef SHIP_PANEL
+    s_completed = true;
+#endif
     BaseType_t woken = pdFALSE;
     xSemaphoreGiveFromISR(s_frame_done, &woken);
     return woken == pdTRUE;
@@ -70,6 +97,9 @@ void display_init(void) {
 #endif
     const esp_lcd_rgb_panel_event_callbacks_t callbacks = {
         .on_frame_buf_complete = on_frame_done,
+#ifdef SHIP_PANEL
+        .on_vsync = on_vsync,
+#endif
     };
     ESP_ERROR_CHECK(
         esp_lcd_rgb_panel_register_event_callbacks(s_panel, &callbacks, NULL));

@@ -71,7 +71,7 @@ Computer Science, under its BSD-style 3-Clause license. Refer to
 
 ## ESP-IDF
 
-The CrowPanel and FNK0115N images of PicoDeck-ED-Display and PicoDeck-ED-Info
+The CrowPanel and FNK0115N images of PicoDeck-ED-Display, PicoDeck-ED-Info and PicoDeck-ED-Ship
 are built with the Espressif IoT Development Framework (ESP-IDF) v5.5.7, Copyright Espressif Systems (Shanghai) CO LTD,
 under the Apache License 2.0. It contains further components under their own
 licenses, including FreeRTOS (MIT), lwIP (BSD), Mbed TLS (Apache 2.0),

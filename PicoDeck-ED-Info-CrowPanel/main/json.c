@@ -38,7 +38,7 @@ bool json_open(json_t *json, char bracket) {
 }
 
 /* Reads the opening quote to the closing quote. */
-static bool read_string(json_t *json, char *text, size_t capacity) {
+static bool read_string(json_t *json, char *text, size_t capacity, bool lines) {
     if (peek(json) != '"') return fail(json);
     ++json->at;
     size_t length = 0;
@@ -46,7 +46,9 @@ static bool read_string(json_t *json, char *text, size_t capacity) {
         char c = *json->at++;
         if (c == '\\' && json->at < json->end) {
             c = *json->at++;
-            if (c == 'n' || c == 'r' || c == 't') {
+            if (lines && c == 'n') {
+                c = '\n';
+            } else if (c == 'n' || c == 'r' || c == 't') {
                 c = ' ';
             } else if (c == 'u') {
                 char digits[5] = {0};
@@ -91,7 +93,7 @@ static bool next(json_t *json, char close) {
 }
 
 bool json_key(json_t *json, char *key, size_t capacity) {
-    if (!next(json, '}') || !read_string(json, key, capacity)) return false;
+    if (!next(json, '}') || !read_string(json, key, capacity, false)) return false;
     if (peek(json) != ':') return fail(json);
     ++json->at;
     return true;
@@ -106,7 +108,7 @@ void json_skip(json_t *json) {
         if (json->failed) return;
         if (c == '"') {
             char nothing[1];
-            read_string(json, nothing, 0);
+            read_string(json, nothing, 0, false);
         } else if (c == '{' || c == '[') {
             if (++depth > MAX_DEPTH) json->failed = true;
             ++json->at;
@@ -124,14 +126,22 @@ void json_skip(json_t *json) {
     json->first = false;
 }
 
-bool json_string(json_t *json, char *text, size_t capacity) {
+static bool string_value(json_t *json, char *text, size_t capacity, bool lines) {
     if (peek(json) != '"') {
         json_skip(json);
         return false;
     }
-    bool ok = read_string(json, text, capacity);
+    bool ok = read_string(json, text, capacity, lines);
     json->first = false;
     return ok;
+}
+
+bool json_string(json_t *json, char *text, size_t capacity) {
+    return string_value(json, text, capacity, false);
+}
+
+bool json_lines(json_t *json, char *text, size_t capacity) {
+    return string_value(json, text, capacity, true);
 }
 
 bool json_number(json_t *json, double *number) {

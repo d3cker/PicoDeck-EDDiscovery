@@ -3,7 +3,9 @@
 An animated guide to the star system you are in, for the **Elecrow CrowPanel
 Advance 5.0"** (ESP32-S3, 800x480). It is a separate firmware for the same
 hardware as [PicoDeck-ED-Display-CrowPanel](../PicoDeck-ED-Display-CrowPanel/README.md):
-a panel runs one of the two at a time. Look, themes, and SETUP are the same.
+a panel runs one application at a time. The third application,
+[Ship](../PicoDeck-ED-Ship-CrowPanel/README.md), shows your loadout. All three
+share the screen style, themes and SETUP.
 
 ![system map](../img/crowpanel-info-system.png)
 
@@ -38,7 +40,7 @@ look up bodies on the web.
 | MATS | materials, rarest first, each with the best body to collect it; the colors show the rarity |
 | FORCES | superpower with one of its ships, controlling faction, population, and Powerplay: power, control, reinforcement against undermining, rivals |
 | VALUE | what your scans are worth, and what mapping would add |
-| SETUP | as on the other firmware: Wi-Fi, PC, brightness, sounds, themes, upside down |
+| SETUP | Wi-Fi, PC, brightness, sounds, themes and screen orientation |
 
 The page of a body has a turning globe that is painted from the scan: type,
 temperature, atmosphere, volcanism, axial tilt, and rings change how it looks.
@@ -73,9 +75,9 @@ The map shows the order of the bodies, not their real distances and positions.
 
 ## Install
 
-First start, Windows Firewall, and flashing a released image work as described
-for [the other firmware](../PicoDeck-ED-Display-CrowPanel/README.md); use
-`PicoDeck-ED-Info-CrowPanel.bin`.
+Follow the [Display instructions](../PicoDeck-ED-Display-CrowPanel/README.md)
+for first start, Windows Firewall and flashing a released image. Use
+`PicoDeck-ED-Info-CrowPanel.bin` for Info.
 
 To build it, install the toolchain once with `setup-toolchain-esp32.cmd`, then:
 
@@ -83,8 +85,8 @@ To build it, install the toolchain once with `setup-toolchain-esp32.cmd`, then:
 .\PicoDeck-ED-Info-CrowPanel\build.cmd -Port COM6
 ```
 
-This keeps the settings in the panel, also when you change from one firmware to
-the other. For Linux, see *GitHub release workflow* in the
+This preserves the panel settings when switching between Display, Info and
+Ship. For Linux, see *GitHub release workflow* in the
 [main README](../README.md).
 
 ## Code structure
@@ -100,7 +102,8 @@ Wi-Fi, SETUP, themes, text, sounds, and the drivers are compiled from
 | `ui.c` | pages, hyperspace, and arrival |
 | `globe.c`, `painter.c` | planets and stars, painted in the background |
 | `fx.c` | star field, corona, orbits, tunnel |
-| `solid.c`, `models.c` | shaded 3D models of stations, ships, and signals |
+| `solid.c`, `mesh_build.h` | 3D renderer and mesh building blocks shared with Ship |
+| `models.c` | Info models of stations, ships and signals |
 | `canvas.c` | draws frames in strips in fast memory |
 
 Drawing into the frame buffer in PSRAM was too slow for animations. `canvas.c`
